@@ -1,0 +1,187 @@
+# rotscope
+
+**See context rot before your agent does.**
+
+[![CI](https://github.com/Ulas-Dursun/rotscope/actions/workflows/ci.yml/badge.svg)](https://github.com/Ulas-Dursun/rotscope/actions/workflows/ci.yml)
+[![Node >= 20](https://img.shields.io/badge/node-%3E%3D20.0.0-339933?logo=node.js&logoColor=white)](https://nodejs.org)
+[![Zero Dependencies](https://img.shields.io/badge/dependencies-0-00b4d8)](#)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
+
+`rotscope` is a zero-dependency local CLI that audits your AI coding agent transcripts (`Claude Code`, `Codex CLI`, `Gemini CLI`, and `Google Antigravity`) to quantify **Signal Ratio %**, duplicate file reads, oversized tool output bloat, KV-cache efficiency, and subagent token rollups—completely offline.
+
+![rotscope terminal demo](./docs/assets/demo.svg)
+
+## Quick Start
+
+Run instantly with `npx` (requires Node.js >= 20, zero install):
+
+```bash
+npx rotscope
+```
+
+Inspect a specific session for forensic blame and a copy-ready `/compact` prompt:
+
+```bash
+npx rotscope session cc41f900
+```
+
+## Live Statusline (5-Second Setup)
+
+Pin live context-rot telemetry right inside **Claude Code**, `tmux`, or your shell prompt with `rotscope statusline`:
+
+```text
+🟢 SMART 82% sig · 34K/200K · 94% cache
+🔴 ROT 29% sig · 3 dup reads · 24K waste → /compact
+```
+
+Add `statusLine` to `~/.claude/settings.json` (when Claude Code pipes session JSON on stdin, `rotscope` analyzes that exact `transcript_path` directly; otherwise it inspects your most recent session):
+
+```json
+{
+  "statusLine": {
+    "type": "command",
+    "command": "npx -y rotscope statusline"
+  }
+}
+```
+
+> **Tip:** Install globally once (`npm i -g rotscope`) and set `"command": "rotscope statusline"` for instant sub-25ms refreshes. Pass `--no-color` for plain-text bars.
+
+## Example Output
+
+```text
+rotscope v0.1.0 — See context rot before your agent does.
+Scanned 4 sessions · Avg Signal 64% · 59.3K tokens wasted on duplicate reads & tool bloat
+
+ID        AGENT     ZONE      SIGNAL         CONTEXT               CACHE   WASTE TITLE
+────────────────────────────────────────────────────────────────────────────────────────────────────────
+ag72b400  antigrav  SMART     ██████░░   79% 33.5K/1.00M (3%)        93%    7.0K Add token-bucket rate limiter…
+cx90d120  codex     SMART     ███████░   86% 28.4K/200K (14%)        91%    4.0K Optimize SQLite WAL batching…
+gm83c210  gemini    CAUTION   █████░░░   62% 64.0K/1.00M (6%)        84%   24.3K Audit worker pool listeners…
+cc41f900  claude    ROT       ██░░░░░░   29% 34.0K/200K (17%)        91%   24.0K Fix intermittent retry timeou…
+
+Inspect a session: rotscope session cc41f900
+```
+
+Deep-dive forensics (`npx rotscope session cc41f900`):
+
+```text
+rotscope v0.1.0 · Session Forensics
+────────────────────────────────────────────────────────────────────────────────────────
+Title:    Fix intermittent retry timeout in src/http/client.ts and verify tests
+Session:  cc41f900-1111-4000-8000-000000000001 (claude-code · claude-sonnet-4-20250514)
+
+Signal Ratio:  █████░░░░░░░░░░░  29% signal (71% waste)  [ROT]
+Context Load:  34.0K / 200K (17%) · Peak 34.0K
+KV-Cache Hit:  91% latest turn (71% cumulative) · Tool Bloat: 100% of non-base
+Activity:      1 user turns · 5 assistant steps · 5 tool calls · 0 compactions
+
+Duplicate File Reads
+  • client.ts                    3x reads    ~6.0K wasted     /workspace/acme-sdk/src/http/client.ts
+
+Top Bloating Steps
+  #2   +20.0K    (58.8%)  Bash: Run full verbose integration suite
+  #1   +3.0K     (8.8%)   Read: client.ts
+
+Advisor · Recommended Compaction: MEDIUM
+  Context rot detected (29% signal, 71% waste) — prune noisy tool history with a MEDIUM /compact.
+  • Duplicate file reads wasted ~6.0K tokens (client.ts (3x, ~6.0K)). Use targeted line offsets/limits in Read calls or pin key module summaries in CLAUDE.md.
+  • Tool output consumes 100% of active non-base context (~18.0K oversized bloat). Delegate noisy test suites, repo-wide searches, and log triage to a Task subagent so raw stdout stays out of your main context.
+
+  Suggested command:
+  /compact Summarize completed work into concise bullet points: (1) key technical decisions, (2) touched files [client.ts], and (3) remaining tasks. Drop raw Bash and Read outputs.
+```
+
+## Why Context Rot Matters
+
+Status bars only tell you whether your prompt fits inside a 200K or 1M token window—not whether the model can still reason reliably over what is inside it.
+
+Research on [**Context Rot** (Chroma, 2025)](https://research.trychroma.com/context-rot) demonstrates that frontier LLM accuracy, multi-hop recall, and instruction adherence degrade steadily as context length and distractor noise grow—long before hitting `100%` of the nominal window. In agentic coding loops, three silent failure modes drive context rot:
+
+1. **Duplicate File Reads**: Re-reading the same 300-line file 3–5 times across edits leaves redundant, conflicting snapshots in prompt history.
+2. **Oversized Tool Dumps**: One unfiltered `npm test --verbose`, `git log -p`, or `grep` can inject 20K–80K tokens of stack-trace noise that stays pinned in every subsequent turn.
+3. **Uncompacted Long-Tail Churn**: Operating past ~35% of the context window without structured `/compact` checkpoints dilutes attention over active constraints and inflates per-turn latency and billing.
+
+`rotscope` surfaces those exact failure modes locally so you know *when* to compact, *what* bloated your window, and *which* workflows should be offloaded to subagents.
+
+## Commands & Flags
+
+```bash
+# Scan recent sessions across all 4 detected agents
+npx rotscope
+
+# Filter by agent and limit rows
+npx rotscope --agent claude --limit 10
+npx rotscope --agent codex --limit 10
+npx rotscope --agent gemini --limit 10
+npx rotscope --agent antigravity --limit 10
+
+# Deep-dive into a specific session by ID prefix
+npx rotscope session <id-prefix>
+
+# Print live single-line badge for Claude Code statusLine / tmux / prompts
+npx rotscope statusline
+npx rotscope statusline --no-color
+
+# Export structured JSON for dashboards, hooks, or scripts
+npx rotscope --json
+npx rotscope session <id-prefix> --json
+npx rotscope statusline --json
+
+# Enforce token-hygiene thresholds in CI or benchmark harnesses (exits 1 if waste > max-waste)
+npx rotscope --ci --max-waste 35 --dir ./transcripts
+```
+
+| Flag | Default | Description |
+| :--- | :--- | :--- |
+| `-a, --agent <name>` | `all` | Filter by agent: `all`, `claude`, `codex`, `gemini`, or `antigravity` |
+| `-n, --limit <n>` | `15` | Maximum sessions shown in overview |
+| `-d, --dir <path>` | *(auto)* | Scan `.jsonl` and `session-*.json` transcripts in a custom directory |
+| `--json` | `false` | Output machine-readable JSON |
+| `--ci` | `false` | Exit with code `1` when `wastePercent > maxWaste` |
+| `--max-waste <%>` | `35` | Maximum allowed token waste percentage in `--ci` mode |
+| `--no-color` | `false` | Disable ANSI colors (also respects `NO_COLOR`) |
+
+## How Signal Ratio Works
+
+For each session's active post-compaction context window (`currentContextTokens`), `rotscope` measures three noise buckets:
+
+- **Duplicate Read Waste**: Redundant tokens from overlapping re-reads of the same normalized file path.
+- **Oversized Tool Output Bloat**: Excess tokens from single command/search turns exceeding `2,000` tokens (or single non-duplicate file reads exceeding `6,000` tokens).
+- **Stale Compaction Churn**: Aged tool-output decay across long uncompacted loops (`>18` steps) and window dilution past the `35%` smart zone.
+
+$$\text{Signal Ratio \%} = 100 - \text{round}\!\left(\frac{\text{Total Waste Tokens}}{\text{Active Context Tokens}} \times 100\right)$$
+
+Sessions are classified into four operational zones:
+
+| Zone | Window Usage | Signal Ratio | Meaning |
+| :--- | :--- | :--- | :--- |
+| `SMART` | `< 35%` | `>= 65%` | Peak reasoning fidelity & low distractor noise |
+| `CAUTION` | `35–55%` | `50–64%` | Rising noise; schedule a `/compact` at the next milestone |
+| `ROT` | `55–70%` | `< 50%` | Active context rot; prune raw tool history now |
+| `CRITICAL` | `>= 70%` | *Any* | Severe window saturation; run `HIGH /compact` or handoff |
+
+See [docs/METRICS.md](./docs/METRICS.md) for full formulas and [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) for adapter internals.
+
+## Supported Agents
+
+`rotscope` reads local transcripts in strictly read-only mode—zero network requests, zero telemetry, zero external npm packages:
+
+| Agent | Default Local Transcript Path | Window Budget |
+| :--- | :--- | :--- |
+| **Claude Code** | `~/.claude/projects/**/*.jsonl` (or `$CLAUDE_CONFIG_DIR/projects`) | `200K` (`1M` for `1m` models) |
+| **Codex CLI** | `~/.codex/sessions/**/*.jsonl` (or `$CODEX_HOME/sessions`) | `200K` (or rollout `model_context_window`) |
+| **Gemini CLI** | `~/.gemini/tmp/*/chats/session-*.json` | `1.00M` |
+| **Google Antigravity** | `~/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl` | `1.00M` (`200K` for Claude models) |
+
+## Contributing
+
+Contributions and new agent adapters (Cursor, Aider, Windsurf, Cline, Roo Code) are welcome! Please see [CONTRIBUTING.md](./CONTRIBUTING.md) and [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md).
+
+## License
+
+Released under the [MIT License](./LICENSE). Copyright (c) 2026 Ulas Dursun.
+
+---
+
+<sub>If `rotscope` saves you tokens and keeps your agents sharp, consider [sponsoring on GitHub](https://github.com/sponsors/Ulas-Dursun) or [buying a coffee](https://buymeacoffee.com/ulasdursun).</sub>

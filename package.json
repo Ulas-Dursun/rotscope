@@ -1,0 +1,49 @@
+{
+  "name": "rotscope",
+  "version": "0.1.0",
+  "description": "See context rot before your agent does. Diagnose token waste, duplicate file reads, tool bloat, and cache efficiency across Claude Code, Codex CLI, Gemini CLI, and Antigravity.",
+  "type": "module",
+  "bin": {
+    "rotscope": "./bin/rotscope.mjs"
+  },
+  "files": [
+    "bin",
+    "src",
+    "docs/assets/demo.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "start": "node ./bin/rotscope.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "keywords": [
+    "ai-agents",
+    "context-rot",
+    "context-window",
+    "claude-code",
+    "codex",
+    "codex-cli",
+    "gemini-cli",
+    "antigravity",
+    "statusline",
+    "llm",
+    "token-usage",
+    "kv-cache",
+    "developer-tools",
+    "cli"
+  ],
+  "author": "Ulas Dursun",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Ulas-Dursun/rotscope.git"
+  },
+  "homepage": "https://github.com/Ulas-Dursun/rotscope#readme",
+  "bugs": {
+    "url": "https://github.com/Ulas-Dursun/rotscope/issues"
+  }
+}

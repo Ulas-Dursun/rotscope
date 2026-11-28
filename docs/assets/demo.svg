@@ -1,0 +1,212 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 560" width="940" height="560" role="img" aria-label="rotscope terminal demo showing 4-agent Signal Ratio overview and session forensics">
+  <defs>
+    <linearGradient id="bgFrame" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#161b22"/>
+      <stop offset="100%" stop-color="#0d1117"/>
+    </linearGradient>
+    <clipPath id="typeCmd1">
+      <rect class="clip-cmd1" x="44" y="60" width="0" height="24"/>
+    </clipPath>
+    <clipPath id="typeCmd2">
+      <rect class="clip-cmd2" x="44" y="274" width="0" height="24"/>
+    </clipPath>
+  </defs>
+
+  <style>
+    .mono {
+      font-family: ui-monospace, 'SFMono-Regular', 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+      font-size: 13px;
+      fill: #e6edf3;
+    }
+    .title-bar {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+      font-size: 12px;
+      font-weight: 600;
+      fill: #8b949e;
+    }
+    .dim { fill: #7d8590; }
+    .bold { font-weight: 700; }
+    .cyan { fill: #58a6ff; }
+    .bold-cyan { fill: #58a6ff; font-weight: 700; }
+    .green { fill: #3fb950; }
+    .bold-green { fill: #3fb950; font-weight: 700; }
+    .yellow { fill: #d29922; }
+    .bold-yellow { fill: #e3b341; font-weight: 700; }
+    .magenta { fill: #bc8cff; font-weight: 700; }
+    .red { fill: #f85149; }
+    .bold-red { fill: #ff7b72; font-weight: 700; }
+    .prompt { fill: #3fb950; font-weight: 700; }
+
+    .clip-cmd1 {
+      animation: revealCmd1 14s steps(14, end) infinite;
+    }
+    .cursor1 {
+      animation: moveCursor1 14s steps(14, end) infinite;
+    }
+    .phase-overview {
+      opacity: 0;
+      animation: fadeOverview 14s ease-out infinite;
+    }
+    .row-1 { opacity: 0; animation: fadeRow1 14s ease-out infinite; }
+    .row-2 { opacity: 0; animation: fadeRow2 14s ease-out infinite; }
+    .row-3 { opacity: 0; animation: fadeRow3 14s ease-out infinite; }
+    .row-4 { opacity: 0; animation: fadeRow4 14s ease-out infinite; }
+
+    .prompt2-wrap {
+      opacity: 0;
+      animation: showPrompt2 14s linear infinite;
+    }
+    .clip-cmd2 {
+      animation: revealCmd2 14s steps(28, end) infinite;
+    }
+    .cursor2 {
+      opacity: 0;
+      animation: moveCursor2 14s steps(28, end) infinite;
+    }
+    .phase-detail {
+      opacity: 0;
+      animation: fadeDetail 14s ease-out infinite;
+    }
+    .phase-advisor {
+      opacity: 0;
+      animation: fadeAdvisor 14s ease-out infinite;
+    }
+
+    @keyframes revealCmd1 {
+      0%, 2% { width: 0px; }
+      10%, 96% { width: 140px; }
+      98%, 100% { width: 0px; }
+    }
+    @keyframes moveCursor1 {
+      0%, 2% { transform: translateX(0px); opacity: 1; }
+      10% { transform: translateX(96px); opacity: 1; }
+      10.5%, 100% { transform: translateX(96px); opacity: 0; }
+    }
+    @keyframes fadeOverview {
+      0%, 11% { opacity: 0; }
+      13%, 95% { opacity: 1; }
+      98%, 100% { opacity: 0; }
+    }
+    @keyframes fadeRow1 {
+      0%, 13% { opacity: 0; }
+      15%, 95% { opacity: 1; }
+      98%, 100% { opacity: 0; }
+    }
+    @keyframes fadeRow2 {
+      0%, 15% { opacity: 0; }
+      17%, 95% { opacity: 1; }
+      98%, 100% { opacity: 0; }
+    }
+    @keyframes fadeRow3 {
+      0%, 17% { opacity: 0; }
+      19%, 95% { opacity: 1; }
+      98%, 100% { opacity: 0; }
+    }
+    @keyframes fadeRow4 {
+      0%, 19% { opacity: 0; }
+      21%, 95% { opacity: 1; }
+      98%, 100% { opacity: 0; }
+    }
+    @keyframes showPrompt2 {
+      0%, 40% { opacity: 0; }
+      41%, 95% { opacity: 1; }
+      98%, 100% { opacity: 0; }
+    }
+    @keyframes revealCmd2 {
+      0%, 42% { width: 0px; }
+      53%, 95% { width: 250px; }
+      98%, 100% { width: 0px; }
+    }
+    @keyframes moveCursor2 {
+      0%, 41% { transform: translateX(0px); opacity: 0; }
+      42% { transform: translateX(0px); opacity: 1; }
+      53% { transform: translateX(226px); opacity: 1; }
+      54%, 100% { transform: translateX(226px); opacity: 0; }
+    }
+    @keyframes fadeDetail {
+      0%, 55% { opacity: 0; }
+      58%, 95% { opacity: 1; }
+      98%, 100% { opacity: 0; }
+    }
+    @keyframes fadeAdvisor {
+      0%, 60% { opacity: 0; }
+      63%, 95% { opacity: 1; }
+      98%, 100% { opacity: 0; }
+    }
+  </style>
+
+  <!-- Outer GitHub Dark Terminal Window -->
+  <rect x="2" y="2" width="936" height="556" rx="12" ry="12" fill="url(#bgFrame)" stroke="#30363d" stroke-width="1.5"/>
+
+  <!-- Top Chrome Header -->
+  <path d="M 14 2 H 926 A 12 12 0 0 1 938 14 V 40 H 2 V 14 A 12 12 0 0 1 14 2 Z" fill="#161b22"/>
+  <line x1="2" y1="40" x2="938" y2="40" stroke="#30363d" stroke-width="1"/>
+
+  <!-- macOS Traffic Lights -->
+  <circle cx="24" cy="21" r="6" fill="#ff5f56"/>
+  <circle cx="44" cy="21" r="6" fill="#ffbd2e"/>
+  <circle cx="64" cy="21" r="6" fill="#27c93f"/>
+  <text x="470" y="25" text-anchor="middle" class="title-bar">rotscope — zsh — 112x28</text>
+
+  <!-- Command 1: npx rotscope -->
+  <text x="24" y="76" class="mono prompt">$</text>
+  <g clip-path="url(#typeCmd1)">
+    <text x="44" y="76" class="mono bold" xml:space="preserve">npx rotscope</text>
+  </g>
+  <rect class="cursor1" x="44" y="63" width="8" height="16" fill="#58a6ff"/>
+
+  <!-- Overview Header & Column Titles -->
+  <g class="phase-overview">
+    <text x="24" y="102" class="mono" xml:space="preserve"><tspan class="bold-cyan">rotscope</tspan> <tspan class="dim">v0.1.0 — See context rot before your agent does.</tspan></text>
+    <text x="24" y="122" class="mono" xml:space="preserve">Scanned <tspan class="bold">4</tspan> sessions · Avg Signal <tspan class="bold">64%</tspan> · <tspan class="bold">59.3K</tspan> tokens wasted on duplicate reads &amp; tool bloat</text>
+    <text x="24" y="148" class="mono dim" xml:space="preserve">ID        AGENT     ZONE      SIGNAL         CONTEXT               CACHE   WASTE TITLE</text>
+    <text x="24" y="164" class="mono dim" xml:space="preserve">────────────────────────────────────────────────────────────────────────────────────────────────────────</text>
+  </g>
+
+  <!-- 4-Agent Rows -->
+  <g class="row-1">
+    <text x="24" y="184" class="mono" xml:space="preserve"><tspan class="cyan">ag72b400</tspan>  antigrav  <tspan class="bold-green">SMART   </tspan>  <tspan class="green">██████</tspan><tspan class="dim">░░</tspan>   79% 33.5K/1.00M (3%)        93%    7.0K Add token-bucket rate limiter…</text>
+  </g>
+  <g class="row-2">
+    <text x="24" y="204" class="mono" xml:space="preserve"><tspan class="cyan">cx90d120</tspan>  codex     <tspan class="bold-green">SMART   </tspan>  <tspan class="green">███████</tspan><tspan class="dim">░</tspan>   86% 28.4K/200K (14%)        91%    4.0K Optimize SQLite WAL batching…</text>
+  </g>
+  <g class="row-3">
+    <text x="24" y="224" class="mono" xml:space="preserve"><tspan class="cyan">gm83c210</tspan>  gemini    <tspan class="bold-yellow">CAUTION </tspan>  <tspan class="yellow">█████</tspan><tspan class="dim">░░░</tspan>   62% 64.0K/1.00M (6%)        84%   <tspan class="yellow">24.3K</tspan> Audit worker pool listeners…</text>
+  </g>
+  <g class="row-4">
+    <text x="24" y="244" class="mono" xml:space="preserve"><tspan class="cyan">cc41f900</tspan>  claude    <tspan class="magenta">ROT     </tspan>  <tspan class="red">██</tspan><tspan class="dim">░░░░░░</tspan>   29% 34.0K/200K (17%)        91%   <tspan class="yellow">24.0K</tspan> Fix intermittent retry timeou…</text>
+  </g>
+
+  <!-- Command 2: npx rotscope session cc41f900 -->
+  <g class="prompt2-wrap">
+    <text x="24" y="290" class="mono prompt">$</text>
+  </g>
+  <g clip-path="url(#typeCmd2)">
+    <text x="44" y="290" class="mono bold" xml:space="preserve">npx rotscope session cc41f900</text>
+  </g>
+  <rect class="cursor2" x="44" y="277" width="8" height="16" fill="#58a6ff"/>
+
+  <!-- Session Forensics Output -->
+  <g class="phase-detail">
+    <text x="24" y="318" class="mono" xml:space="preserve"><tspan class="bold">Signal Ratio:</tspan>  <tspan class="red">█████</tspan><tspan class="dim">░░░░░░░░░░░</tspan>  <tspan class="bold">29% signal</tspan> <tspan class="dim">(71% waste)</tspan>  [<tspan class="magenta">ROT</tspan>]   <tspan class="dim">·  KV-Cache: 91%  ·  34.0K / 200K</tspan></text>
+
+    <text x="24" y="346" class="mono bold" xml:space="preserve">Duplicate File Reads</text>
+    <text x="24" y="366" class="mono" xml:space="preserve">  • client.ts                    <tspan class="yellow">3x reads</tspan>    <tspan class="red">~6.0K wasted</tspan>     <tspan class="dim">/workspace/acme-sdk/src/http/client.ts</tspan></text>
+
+    <text x="24" y="394" class="mono bold" xml:space="preserve">Top Bloating Steps</text>
+    <text x="24" y="414" class="mono" xml:space="preserve">  <tspan class="dim">#2 </tspan>  <tspan class="yellow">+20.0K</tspan>    <tspan class="dim">(58.8%)</tspan>  Bash: Run full verbose integration suite</text>
+  </g>
+
+  <!-- Advisor & Suggested /compact -->
+  <g class="phase-advisor">
+    <text x="24" y="444" class="mono" xml:space="preserve"><tspan class="bold">Advisor</tspan> <tspan class="dim">·</tspan> Recommended Compaction: <tspan class="bold-yellow">MEDIUM</tspan> <tspan class="dim">— prune noisy tool history now</tspan></text>
+    <text x="24" y="466" class="mono cyan" xml:space="preserve">  /compact Summarize completed work: (1) key decisions, (2) touched files [client.ts],</text>
+    <text x="24" y="486" class="mono cyan" xml:space="preserve">  and (3) remaining tasks. Drop raw Bash and Read outputs.</text>
+  </g>
+
+  <!-- Live Statusline Preview Footer -->
+  <line x1="2" y1="518" x2="938" y2="518" stroke="#21262d" stroke-width="1"/>
+  <rect x="3" y="519" width="934" height="38" rx="10" ry="10" fill="#161b22"/>
+  <rect x="3" y="519" width="934" height="12" fill="#161b22"/>
+  <text x="24" y="542" class="mono" xml:space="preserve"><tspan class="dim">rotscope statusline  │ </tspan> <tspan class="bold-red">● ROT 29% sig</tspan> <tspan class="dim">·</tspan> <tspan class="yellow">3 dup reads</tspan> <tspan class="dim">·</tspan> <tspan class="red">24K waste</tspan> <tspan class="cyan">-&gt; /compact</tspan></text>
+</svg>
