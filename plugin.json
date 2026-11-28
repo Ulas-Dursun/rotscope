@@ -1,0 +1,20 @@
+{
+  "name": "rotscope",
+  "displayName": "Rotscope — Context Rot Monitor",
+  "version": "0.2.0",
+  "description": "See context rot before your agent does. Zero-dependency MCP server and skill for diagnosing Signal Ratio %, duplicate file reads, tool bloat, and lossless /compact plans.",
+  "author": {
+    "name": "Ulas Dursun",
+    "url": "https://github.com/Ulas-Dursun"
+  },
+  "homepage": "https://github.com/Ulas-Dursun/rotscope#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Ulas-Dursun/rotscope.git"
+  },
+  "suggestedPrompts": [
+    "Check my context window health and Signal Ratio",
+    "List my recent coding sessions and flag any context rot",
+    "Give me a lossless /compact prompt before we start the next feature"
+  ]
+}

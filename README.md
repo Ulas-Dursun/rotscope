@@ -7,7 +7,7 @@
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-0-00b4d8)](#)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 
-`rotscope` is a zero-dependency local CLI that audits your AI coding agent transcripts (`Claude Code`, `Codex CLI`, `Gemini CLI`, and `Google Antigravity`) to quantify **Signal Ratio %**, duplicate file reads, oversized tool output bloat, KV-cache efficiency, and subagent token rollups—completely offline.
+`rotscope` is a zero-dependency local CLI & MCP server that audits your AI coding agent transcripts (`Claude Code`, `Codex CLI`, `Gemini CLI`, and `Google Antigravity`) to quantify **Signal Ratio %**, duplicate file reads, oversized tool output bloat, KV-cache efficiency, and subagent token rollups—completely offline.
 
 ![rotscope terminal demo](./docs/assets/demo.svg)
 
@@ -47,10 +47,41 @@ Add `statusLine` to `~/.claude/settings.json` (when Claude Code pipes session JS
 
 > **Tip:** Install globally once (`npm i -g rotscope`) and set `"command": "rotscope statusline"` for instant sub-25ms refreshes. Pass `--no-color` for plain-text bars.
 
+## In-App MCP & Plugin Setup (Claude Code · Cursor · Windsurf · Antigravity)
+
+Let your coding agent audit its own context health and generate lossless `/compact` checkpoints mid-session via the built-in zero-dependency MCP server (`npx rotscope mcp`):
+
+**Claude Code (1-liner):**
+
+```bash
+claude mcp add rotscope -- npx -y rotscope mcp
+```
+
+**Cursor / Windsurf / Antigravity (`mcp_config.json` / `mcp.json`):**
+
+```json
+{
+  "mcpServers": {
+    "rotscope": {
+      "command": "npx",
+      "args": ["-y", "rotscope", "mcp"]
+    }
+  }
+}
+```
+
+Once connected, ask your agent in plain English at any point during a coding session:
+
+- *"How is my context window doing? Check my context rot."* → calls `check_context_health`
+- *"Give me a lossless `/compact` prompt before we start the next feature."* → calls `get_compact_plan`
+- *"List my recent coding sessions and flag where tokens were wasted."* → calls `list_recent_sessions`
+
+> **Plugin & Agent Skill Included:** This repo also ships ready-to-load plugin manifests (`plugin.json` + `mcp_config.json` for Antigravity, `.claude-plugin/plugin.json` + `.mcp.json` for Claude Code) and an English Agent Skill (`skills/rotscope/SKILL.md`) teaching agents when to compact proactively before context rot degrades code quality.
+
 ## Example Output
 
 ```text
-rotscope v0.1.0 — See context rot before your agent does.
+rotscope v0.2.0 — See context rot before your agent does.
 Scanned 4 sessions · Avg Signal 64% · 59.3K tokens wasted on duplicate reads & tool bloat
 
 ID        AGENT     ZONE      SIGNAL         CONTEXT               CACHE   WASTE TITLE
@@ -66,7 +97,7 @@ Inspect a session: rotscope session cc41f900
 Deep-dive forensics (`npx rotscope session cc41f900`):
 
 ```text
-rotscope v0.1.0 · Session Forensics
+rotscope v0.2.0 · Session Forensics
 ────────────────────────────────────────────────────────────────────────────────────────
 Title:    Fix intermittent retry timeout in src/http/client.ts and verify tests
 Session:  cc41f900-1111-4000-8000-000000000001 (claude-code · claude-sonnet-4-20250514)
@@ -122,6 +153,9 @@ npx rotscope session <id-prefix>
 # Print live single-line badge for Claude Code statusLine / tmux / prompts
 npx rotscope statusline
 npx rotscope statusline --no-color
+
+# Start zero-dependency stdio MCP server for Claude Code, Cursor, Windsurf, Codex & Antigravity
+npx rotscope mcp
 
 # Export structured JSON for dashboards, hooks, or scripts
 npx rotscope --json

@@ -13,6 +13,7 @@ import {
 } from '../src/adapters/index.mjs';
 import { renderOverview, renderSessionDetail, renderStatusline } from '../src/render/terminal.mjs';
 import { renderOverviewJson, renderSessionJson, renderStatuslineJson } from '../src/render/json.mjs';
+import { startMcpServer } from '../src/mcp/server.mjs';
 
 const HELP_TEXT = `rotscope v${VERSION} — See context rot before your agent does.
 
@@ -20,11 +21,13 @@ Usage:
   rotscope [options]
   rotscope session <id-prefix> [options]
   rotscope statusline [options]
+  rotscope mcp [options]
 
 Commands:
   (default)             Scan recent agent sessions and show Signal Ratio overview
   session <id-prefix>   Deep-dive forensic breakdown & /compact advice for a session
   statusline            Print single-line live badge (reads Claude Code stdin JSON if piped)
+  mcp                   Start zero-dependency stdio MCP server for IDEs & coding agents
 
 Options:
   -a, --agent <name>    Filter agent: all | claude | codex | gemini | antigravity (default: all)
@@ -42,6 +45,7 @@ Examples:
   npx rotscope --agent codex --limit 10
   npx rotscope session cc41f900
   npx rotscope statusline
+  npx rotscope mcp
   npx rotscope --ci --max-waste 35 --dir ./transcripts
 `;
 
@@ -203,6 +207,16 @@ export function runCli(argv = process.argv.slice(2), runtimeOptions = {}) {
   const subcommand = positionals[0] || '';
 
   try {
+    if (subcommand === 'mcp') {
+      startMcpServer({
+        stdin: runtimeOptions.stdin || process.stdin,
+        stdout: runtimeOptions.stdout || process.stdout,
+        defaultAgent: agentFilter,
+        defaultDir: values.dir || null,
+      });
+      return 0;
+    }
+
     if (subcommand === 'statusline') {
       const session = resolveStatuslineSession(
         runtimeOptions.stdinText || '',

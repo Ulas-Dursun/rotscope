@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-import { AGENTS, ZONES, resolveWindowBudget } from '../src/core/model.mjs';
+import { AGENTS, VERSION, ZONES, resolveWindowBudget } from '../src/core/model.mjs';
 import { detectDuplicateReads, normalizeFilePath } from '../src/core/duplicates.mjs';
 import { classifyZone, computeSessionMetrics, summarizeFleet } from '../src/core/metrics.mjs';
 import { buildSessionAdvice } from '../src/core/advisor.mjs';
@@ -260,4 +261,298 @@ test('CLI --json and --ci --max-waste exit codes behave deterministically', () =
   );
   assert.equal(ciPass.status, 0);
   assert.match(ciPass.stdout, /CI GATE PASS/);
+});
+
+function spawnMcpFixtureServer(extraArgs = []) {
+  const child = spawn(process.execPath, [CLI_BIN, 'mcp', '--dir', FIXTURES_DIR, ...extraArgs], {
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+
+  let stderrText = '';
+  child.stderr.on('data', (chunk) => {
+    stderrText += chunk.toString('utf8');
+  });
+
+  return {
+    child,
+    getStderr: () => stderrText,
+  };
+}
+
+test('MCP stdio server E2E (NDJSON): initialize, tools/list, tools/call (all 3 tools), and JSON-RPC error resilience', async () => {
+  const { child, getStderr } = spawnMcpFixtureServer();
+
+  const responses = [];
+  let lineBuf = '';
+  let notifyWaiters = () => {};
+
+  child.stdout.on('data', (chunk) => {
+    lineBuf += chunk.toString('utf8');
+    let nl = lineBuf.indexOf('\n');
+    while (nl !== -1) {
+      const line = lineBuf.slice(0, nl).trim();
+      lineBuf = lineBuf.slice(nl + 1);
+      if (line) {
+        responses.push(JSON.parse(line));
+      }
+      nl = lineBuf.indexOf('\n');
+    }
+    notifyWaiters();
+  });
+
+  const waitForCount = (targetCount, timeoutMs = 4000) =>
+    new Promise((resolve, reject) => {
+      if (responses.length >= targetCount) {
+        resolve();
+        return;
+      }
+      const timer = setTimeout(() => {
+        reject(new Error(`Timed out waiting for ${targetCount} MCP responses (got ${responses.length}). stderr=${getStderr()}`));
+      }, timeoutMs);
+      notifyWaiters = () => {
+        if (responses.length >= targetCount) {
+          clearTimeout(timer);
+          resolve();
+        }
+      };
+    });
+
+  const sendLine = (obj) => {
+    child.stdin.write(`${JSON.stringify(obj)}\n`);
+  };
+
+  try {
+    // 1. initialize + notifications/initialized + ping + tools/list
+    sendLine({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: {
+        protocolVersion: '2025-03-26',
+        capabilities: {},
+        clientInfo: { name: 'rotscope-e2e', version: '1.0.0' },
+      },
+    });
+    sendLine({ jsonrpc: '2.0', method: 'notifications/initialized' });
+    sendLine({ jsonrpc: '2.0', id: 2, method: 'ping' });
+    sendLine({ jsonrpc: '2.0', id: 3, method: 'tools/list', params: {} });
+
+    await waitForCount(3);
+
+    const initRes = responses[0];
+    assert.equal(initRes.id, 1);
+    assert.equal(initRes.result.protocolVersion, '2025-03-26');
+    assert.equal(initRes.result.serverInfo.name, 'rotscope');
+    assert.equal(initRes.result.serverInfo.version, '0.2.0');
+    assert.ok(initRes.result.capabilities.tools);
+
+    assert.deepEqual(responses[1], { jsonrpc: '2.0', id: 2, result: {} });
+
+    const toolsRes = responses[2];
+    assert.equal(toolsRes.id, 3);
+    const toolNames = toolsRes.result.tools.map((t) => t.name);
+    assert.deepEqual(toolNames, [
+      'check_context_health',
+      'list_recent_sessions',
+      'get_compact_plan',
+    ]);
+
+    // 2. Call all 3 MCP tools
+    sendLine({
+      jsonrpc: '2.0',
+      id: 4,
+      method: 'tools/call',
+      params: { name: 'check_context_health', arguments: { sessionId: 'cc41f900' } },
+    });
+    sendLine({
+      jsonrpc: '2.0',
+      id: 5,
+      method: 'tools/call',
+      params: { name: 'list_recent_sessions', arguments: { limit: 3 } },
+    });
+    sendLine({
+      jsonrpc: '2.0',
+      id: 6,
+      method: 'tools/call',
+      params: { name: 'get_compact_plan', arguments: { sessionId: 'cc41f900', mode: 'high' } },
+    });
+
+    await waitForCount(6);
+
+    const healthText = responses[3].result.content[0].text;
+    assert.match(healthText, /ROT/);
+    assert.match(healthText, /client\.ts/);
+    assert.match(healthText, /Run full verbose integration suite/);
+    assert.match(healthText, /91%/);
+
+    const listText = responses[4].result.content[0].text;
+    assert.match(listText, /Recent Agent Sessions \(3 scanned/);
+    assert.match(listText, /gm83c210/);
+
+    const compactText = responses[5].result.content[0].text;
+    assert.match(compactText, /`high` → \*\*HIGH\*\*/);
+    assert.match(compactText, /\/compact Aggressively prune all past command logs/);
+    assert.match(compactText, /client\.ts/);
+    assert.match(compactText, /Subagent Offload/);
+
+    // 3. Error handling: unknown method (-32601), invalid params (-32602), missing sessionId (isError), parse error (-32700), then healthy ping
+    sendLine({ jsonrpc: '2.0', id: 7, method: 'resources/list' });
+    sendLine({
+      jsonrpc: '2.0',
+      id: 8,
+      method: 'tools/call',
+      params: { name: 'get_compact_plan', arguments: { mode: 'turbo-invalid' } },
+    });
+    sendLine({
+      jsonrpc: '2.0',
+      id: 9,
+      method: 'tools/call',
+      params: { name: 'check_context_health', arguments: { sessionId: 'deadbeef999' } },
+    });
+    child.stdin.write('not-valid-json\n');
+    sendLine({ jsonrpc: '2.0', id: 10, method: 'ping' });
+
+    await waitForCount(11);
+
+    assert.equal(responses[6].id, 7);
+    assert.equal(responses[6].error.code, -32601);
+
+    assert.equal(responses[7].id, 8);
+    assert.equal(responses[7].error.code, -32602);
+
+    assert.equal(responses[8].id, 9);
+    assert.equal(responses[8].result.isError, true);
+    assert.match(responses[8].result.content[0].text, /Session not found/);
+
+    assert.equal(responses[9].id, null);
+    assert.equal(responses[9].error.code, -32700);
+
+    assert.deepEqual(responses[10], { jsonrpc: '2.0', id: 10, result: {} });
+    assert.equal(getStderr(), '');
+  } finally {
+    child.stdin.end();
+    await new Promise((resolve) => child.once('close', resolve));
+  }
+});
+
+test('MCP stdio server E2E (Content-Length LSP framing): handles chunked headers and UTF-8 byte lengths', async () => {
+  const { child, getStderr } = spawnMcpFixtureServer(['--agent', 'antigravity']);
+
+  let outBuf = Buffer.alloc(0);
+  const framedResponses = [];
+  let notify = () => {};
+
+  child.stdout.on('data', (chunk) => {
+    outBuf = Buffer.concat([outBuf, chunk]);
+    while (outBuf.length > 0) {
+      const sep = outBuf.indexOf('\r\n\r\n');
+      if (sep === -1) break;
+      const header = outBuf.subarray(0, sep).toString('ascii');
+      const m = header.match(/Content-Length:\s*(\d+)/i);
+      assert.ok(m, `Expected Content-Length header, got: ${header}`);
+      const len = Number(m[1]);
+      const bodyStart = sep + 4;
+      if (outBuf.length < bodyStart + len) break;
+      const jsonStr = outBuf.subarray(bodyStart, bodyStart + len).toString('utf8');
+      outBuf = outBuf.subarray(bodyStart + len);
+      framedResponses.push(JSON.parse(jsonStr));
+    }
+    notify();
+  });
+
+  const waitForFramed = (count, timeoutMs = 4000) =>
+    new Promise((resolve, reject) => {
+      if (framedResponses.length >= count) {
+        resolve();
+        return;
+      }
+      const timer = setTimeout(() => {
+        reject(new Error(`Timed out waiting for ${count} framed MCP responses. stderr=${getStderr()}`));
+      }, timeoutMs);
+      notify = () => {
+        if (framedResponses.length >= count) {
+          clearTimeout(timer);
+          resolve();
+        }
+      };
+    });
+
+  const writeFramed = (obj) => {
+    const body = JSON.stringify(obj);
+    const len = Buffer.byteLength(body, 'utf8');
+    const frame = `Content-Type: application/vscode-jsonrpc; charset=utf-8\r\nContent-Length: ${len}\r\n\r\n${body}`;
+    // Split into 2 chunks to exercise stream reassembly
+    const mid = Math.floor(frame.length / 2);
+    child.stdin.write(frame.slice(0, mid));
+    child.stdin.write(frame.slice(mid));
+  };
+
+  try {
+    writeFramed({
+      jsonrpc: '2.0',
+      id: 'init-cl',
+      method: 'initialize',
+      params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'cursor-sim', version: '0.1' } },
+    });
+    writeFramed({
+      jsonrpc: '2.0',
+      id: 'health-cl',
+      method: 'tools/call',
+      params: { name: 'check_context_health', arguments: {} },
+    });
+
+    await waitForFramed(2);
+
+    assert.equal(framedResponses[0].id, 'init-cl');
+    assert.equal(framedResponses[0].result.protocolVersion, '2024-11-05');
+
+    assert.equal(framedResponses[1].id, 'health-cl');
+    const text = framedResponses[1].result.content[0].text;
+    assert.match(text, /ag72b400/);
+    assert.match(text, /SMART/);
+    assert.equal(getStderr(), '');
+  } finally {
+    child.stdin.end();
+    await new Promise((resolve) => child.once('close', resolve));
+  }
+});
+
+test('v0.2.0 zero-dependency packaging, plugin manifests, and SKILL.md metadata are valid', () => {
+  const repoRoot = path.resolve(__dirname, '..');
+  const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'));
+  const agyPlugin = JSON.parse(fs.readFileSync(path.join(repoRoot, 'plugin.json'), 'utf8'));
+  const agyMcp = JSON.parse(fs.readFileSync(path.join(repoRoot, 'mcp_config.json'), 'utf8'));
+  const claudePlugin = JSON.parse(fs.readFileSync(path.join(repoRoot, '.claude-plugin', 'plugin.json'), 'utf8'));
+  const claudeMcp = JSON.parse(fs.readFileSync(path.join(repoRoot, '.mcp.json'), 'utf8'));
+  const skillMd = fs.readFileSync(path.join(repoRoot, 'skills', 'rotscope', 'SKILL.md'), 'utf8');
+
+  assert.equal(VERSION, '0.2.0');
+  assert.equal(pkg.version, '0.2.0');
+  assert.equal(pkg.dependencies, undefined);
+  assert.equal(pkg.devDependencies, undefined);
+
+  for (const kw of ['mcp', 'cursor', 'windsurf', 'vibe-coding']) {
+    assert.ok(pkg.keywords.includes(kw), `Missing keyword: ${kw}`);
+  }
+  for (const entry of ['src', 'skills', 'plugin.json', 'mcp_config.json']) {
+    assert.ok(pkg.files.includes(entry), `Missing files entry: ${entry}`);
+  }
+
+  assert.equal(agyPlugin.name, 'rotscope');
+  assert.equal(agyPlugin.version, '0.2.0');
+  assert.deepEqual(agyMcp.mcpServers.rotscope, {
+    command: 'npx',
+    args: ['-y', 'rotscope', 'mcp'],
+  });
+
+  assert.equal(claudePlugin.name, 'rotscope');
+  assert.equal(claudePlugin.version, '0.2.0');
+  assert.deepEqual(claudeMcp.mcpServers.rotscope, {
+    command: 'npx',
+    args: ['-y', 'rotscope', 'mcp'],
+  });
+
+  assert.match(skillMd, /^---\r?\nname:\s*rotscope\r?\ndescription:/);
+  assert.match(skillMd, /check_context_health/);
+  assert.match(skillMd, /get_compact_plan/);
 });

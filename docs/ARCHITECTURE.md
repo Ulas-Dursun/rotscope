@@ -29,10 +29,11 @@ flowchart LR
     MOD["model.mjs (SessionSummary Schema)"]
   end
 
-  subgraph Render["src/render/ & bin/"]
+  subgraph Render["src/render/, src/mcp/ & bin/"]
     CLI["bin/rotscope.mjs"]
     TRM["terminal.mjs (Table, Forensics & Statusline)"]
     JSN["json.mjs (--json & --ci)"]
+    MCP["mcp/server.mjs (Stdio JSON-RPC 2.0 MCP)"]
   end
 
   CC --> IDX
@@ -54,15 +55,20 @@ flowchart LR
   ADV --> CLI
   CLI --> TRM
   CLI --> JSN
+  CLI --> MCP
 ```
 
 ## Module Breakdown
 
 ### `bin/rotscope.mjs`
 - Parses CLI flags via `node:util` (`parseArgs`).
-- Routes between fleet overview (`rotscope`), single-session forensics (`rotscope session <id-prefix>`), and live statusline mode (`rotscope statusline`).
+- Routes between fleet overview (`rotscope`), single-session forensics (`rotscope session <id-prefix>`), live statusline mode (`rotscope statusline`), and the stdio MCP server (`rotscope mcp`).
 - Reads optional non-TTY stdin JSON (~40ms non-blocking check) in `statusline` mode so Claude Code `statusLine` hooks analyze `transcript_path` directly without directory scans.
 - Evaluates `--ci` / `--max-waste` thresholds and sets deterministic exit codes (`0` pass, `1` fail).
+
+### `src/mcp/server.mjs` & Plugin Manifests
+- **`src/mcp/server.mjs`**: Pure-Node stdio JSON-RPC 2.0 MCP server (`2025-03-26` / `2024-11-05`) with zero external dependencies. Transparently parses both newline-delimited JSON-RPC frames and LSP-style `Content-Length` framed payloads for universal compatibility across Claude Code, Cursor, Windsurf, Codex, and Antigravity. Exposes `check_context_health`, `list_recent_sessions`, and `get_compact_plan`.
+- **`plugin.json` & `mcp_config.json` / `.claude-plugin/plugin.json` & `.mcp.json` / `skills/rotscope/SKILL.md`**: Drop-in plugin manifests and Agent Skill instructions teaching coding agents when to inspect context health and trigger lossless `/compact` checkpoints.
 
 ### `src/core/`
 - **`model.mjs`**: Canonical `SessionSummary` and `SessionEvent` factories, model/agent context window budgets (`200K`, `1M`, or rollout-reported `model_context_window`), and token formatting utilities.

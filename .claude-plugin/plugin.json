@@ -1,0 +1,22 @@
+{
+  "name": "rotscope",
+  "version": "0.2.0",
+  "description": "See context rot before your agent does. Zero-dependency MCP server and skill for diagnosing Signal Ratio %, duplicate file reads, tool bloat, and lossless /compact plans.",
+  "author": {
+    "name": "Ulas Dursun",
+    "url": "https://github.com/Ulas-Dursun"
+  },
+  "homepage": "https://github.com/Ulas-Dursun/rotscope#readme",
+  "repository": "https://github.com/Ulas-Dursun/rotscope",
+  "license": "MIT",
+  "keywords": [
+    "context-rot",
+    "context-window",
+    "mcp",
+    "claude-code",
+    "cursor",
+    "windsurf",
+    "antigravity",
+    "vibe-coding"
+  ]
+}

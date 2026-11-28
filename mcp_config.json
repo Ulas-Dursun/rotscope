@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "rotscope": {
+      "command": "npx",
+      "args": ["-y", "rotscope", "mcp"]
+    }
+  }
+}

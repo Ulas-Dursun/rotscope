@@ -157,7 +157,7 @@
 
   <!-- Overview Header & Column Titles -->
   <g class="phase-overview">
-    <text x="24" y="102" class="mono" xml:space="preserve"><tspan class="bold-cyan">rotscope</tspan> <tspan class="dim">v0.1.0 — See context rot before your agent does.</tspan></text>
+    <text x="24" y="102" class="mono" xml:space="preserve"><tspan class="bold-cyan">rotscope</tspan> <tspan class="dim">v0.2.0 — See context rot before your agent does.</tspan></text>
     <text x="24" y="122" class="mono" xml:space="preserve">Scanned <tspan class="bold">4</tspan> sessions · Avg Signal <tspan class="bold">64%</tspan> · <tspan class="bold">59.3K</tspan> tokens wasted on duplicate reads &amp; tool bloat</text>
     <text x="24" y="148" class="mono dim" xml:space="preserve">ID        AGENT     ZONE      SIGNAL         CONTEXT               CACHE   WASTE TITLE</text>
     <text x="24" y="164" class="mono dim" xml:space="preserve">────────────────────────────────────────────────────────────────────────────────────────────────────────</text>

@@ -85,7 +85,7 @@ function getDuplicateReadAgentHint(agent) {
   return 'Read targeted StartLine/EndLine ranges instead of re-reading full files across turns.';
 }
 
-function getOffloadAgentHint(agent) {
+export function getOffloadAgentHint(agent) {
   if (agent === AGENTS.CLAUDE_CODE) {
     return 'Delegate noisy test suites, repo-wide searches, and log triage to a Task subagent so raw stdout stays out of your main context.';
   }
@@ -111,19 +111,42 @@ function getCleanHygieneHint(agent) {
   return 'Context signal is clean. Continue batching parallel tool calls and targeted line-range reads.';
 }
 
+export const COMPACT_MODES = Object.freeze(['auto', 'low', 'medium', 'high']);
+
+/**
+ * Normalize and validate compaction mode ('auto' | 'low' | 'medium' | 'high').
+ *
+ * @param {string} [rawMode='auto']
+ * @returns {'auto'|'low'|'medium'|'high'}
+ */
+export function normalizeCompactMode(rawMode = 'auto') {
+  const val = String(rawMode || 'auto').toLowerCase().trim();
+  if (COMPACT_MODES.includes(val)) {
+    return /** @type {'auto'|'low'|'medium'|'high'} */ (val);
+  }
+  throw new Error(
+    `Invalid compaction mode "${rawMode}". Expected one of: auto, low, medium, high.`,
+  );
+}
+
 /**
  * Generate agent-specific compaction and token hygiene recommendations.
  *
  * @param {Record<string, any>} summary
+ * @param {{ mode?: 'auto'|'low'|'medium'|'high' }} [options={}]
  * @returns {{
+ *   mode: 'auto'|'low'|'medium'|'high',
  *   severity: 'low'|'medium'|'high',
  *   shouldCompactNow: boolean,
  *   summary: string,
  *   compactPrompt: string,
+ *   preservedFiles: string[],
+ *   subagentOffloadAdvice: string,
  *   tips: Array<{ kind: string, message: string }>
  * }}
  */
-export function buildSessionAdvice(summary = {}) {
+export function buildSessionAdvice(summary = {}, options = {}) {
+  const mode = normalizeCompactMode(options.mode || 'auto');
   const agent = summary.agent || AGENTS.CLAUDE_CODE;
   const metrics = summary.metrics || {};
   const zone = metrics.zone || ZONES.SMART;
@@ -135,9 +158,11 @@ export function buildSessionAdvice(summary = {}) {
   const dupReads = Array.isArray(summary.duplicateReads) ? summary.duplicateReads : [];
   const touchedShort = shortenFileList(summary.touchedFiles || []);
 
-  const severity = selectCompactSeverity(summary);
+  const autoSeverity = selectCompactSeverity(summary);
+  const severity = mode === 'auto' ? autoSeverity : mode;
   const shouldCompactNow = zone === ZONES.ROT || zone === ZONES.CRITICAL || waste >= 40;
   const compactPrompt = buildCompactPrompt(severity, agent, touchedShort);
+  const subagentOffloadAdvice = getOffloadAgentHint(agent);
 
   /** @type {Array<{ kind: string, message: string }>} */
   const tips = [];
@@ -157,7 +182,7 @@ export function buildSessionAdvice(summary = {}) {
   if (toolBloat >= 45 || (metrics.oversizedToolTokens || 0) >= 4_000) {
     tips.push({
       kind: 'subagent_offload',
-      message: `Tool output consumes ${toolBloat}% of active non-base context (~${formatCompactTokens(metrics.oversizedToolTokens || 0)} oversized bloat). ${getOffloadAgentHint(agent)}`,
+      message: `Tool output consumes ${toolBloat}% of active non-base context (~${formatCompactTokens(metrics.oversizedToolTokens || 0)} oversized bloat). ${subagentOffloadAdvice}`,
     });
   }
 
@@ -185,10 +210,13 @@ export function buildSessionAdvice(summary = {}) {
   }
 
   return {
+    mode,
     severity,
     shouldCompactNow,
     summary: headline,
     compactPrompt,
+    preservedFiles: touchedShort,
+    subagentOffloadAdvice,
     tips,
   };
 }

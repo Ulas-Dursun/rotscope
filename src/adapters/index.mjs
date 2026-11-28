@@ -162,6 +162,11 @@ const IGNORED_JSON_NAMES = new Set([
   'tsconfig.json',
   'jsconfig.json',
   'settings.json',
+  'plugin.json',
+  'mcp_config.json',
+  'mcp.json',
+  '.mcp.json',
+  'hooks.json',
 ]);
 
 function collectCustomDirFiles(customDir, maxFiles = 2000) {
