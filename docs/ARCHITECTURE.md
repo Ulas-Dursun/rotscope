@@ -33,7 +33,8 @@ flowchart LR
     CLI["bin/rotscope.mjs"]
     TRM["terminal.mjs (Table, Forensics & Statusline)"]
     JSN["json.mjs (--json & --ci)"]
-    MCP["mcp/server.mjs (Stdio JSON-RPC 2.0 MCP)"]
+    MCP["mcp/server.mjs (Stdio JSON-RPC 2.0 MCP + Resources)"]
+    UI["mcp/ui/dashboard.html (Zero-Dep MCP App UI)"]
   end
 
   CC --> IDX
@@ -56,6 +57,7 @@ flowchart LR
   CLI --> TRM
   CLI --> JSN
   CLI --> MCP
+  MCP --> UI
 ```
 
 ## Module Breakdown
@@ -66,9 +68,10 @@ flowchart LR
 - Reads optional non-TTY stdin JSON (~40ms non-blocking check) in `statusline` mode so Claude Code `statusLine` hooks analyze `transcript_path` directly without directory scans.
 - Evaluates `--ci` / `--max-waste` thresholds and sets deterministic exit codes (`0` pass, `1` fail).
 
-### `src/mcp/server.mjs` & Plugin Manifests
-- **`src/mcp/server.mjs`**: Pure-Node stdio JSON-RPC 2.0 MCP server (`2025-03-26` / `2024-11-05`) with zero external dependencies. Transparently parses both newline-delimited JSON-RPC frames and LSP-style `Content-Length` framed payloads for universal compatibility across Claude Code, Cursor, Windsurf, Codex, and Antigravity. Exposes `check_context_health`, `list_recent_sessions`, and `get_compact_plan`.
-- **`plugin.json` & `mcp_config.json` / `.claude-plugin/plugin.json` & `.mcp.json` / `skills/rotscope/SKILL.md`**: Drop-in plugin manifests and Agent Skill instructions teaching coding agents when to inspect context health and trigger lossless `/compact` checkpoints.
+### `src/mcp/server.mjs`, `src/mcp/ui/dashboard.html` & Plugin Manifests
+- **`src/mcp/server.mjs`**: Pure-Node stdio JSON-RPC 2.0 MCP server (`2025-06-18` / `2025-03-26` / `2024-11-05`) with zero external dependencies. Transparently parses both newline-delimited JSON-RPC frames and LSP-style `Content-Length` framed payloads for universal compatibility across Claude Code, Cursor, Windsurf, Codex, and Antigravity. Exposes `open_rotscope_dashboard`, `check_context_health`, `list_recent_sessions`, and `get_compact_plan`, plus MCP Apps resources (`resources/list`, `resources/read`) serving `ui://rotscope/dashboard.html` (`text/html;profile=mcp-app`).
+- **`src/mcp/ui/dashboard.html`**: Single-file, zero-dependency interactive MCP App dashboard communicating over the SEP-1865 `postMessage` JSON-RPC 2.0 bridge (`ui/initialize`, `ui/notifications/initialized`, `ui/notifications/tool-result`, `tools/call`). Renders host-theme-aware dark/light styling, fleet Signal Ratio KPIs, agent filter pills, clickable session cards, forensic waste breakdowns, duplicate read tables, bloating steps, subagent rollups, and a live `auto`/`low`/`medium`/`high` `/compact` command builder with 1-click copy.
+- **`plugin.json` & `mcp_config.json` / `.claude-plugin/plugin.json` & `.mcp.json` / `skills/rotscope/SKILL.md`**: Drop-in plugin manifests and Agent Skill instructions teaching coding agents when to open the dashboard, inspect context health, and trigger lossless `/compact` checkpoints.
 
 ### `src/core/`
 - **`model.mjs`**: Canonical `SessionSummary` and `SessionEvent` factories, model/agent context window budgets (`200K`, `1M`, or rollout-reported `model_context_window`), and token formatting utilities.

@@ -2,7 +2,7 @@
  * Core normalized structures, budgets, and thresholds for rotscope.
  */
 
-export const VERSION = '0.2.0';
+export const VERSION = '0.3.0';
 
 export const AGENTS = Object.freeze({
   CLAUDE_CODE: 'claude-code',

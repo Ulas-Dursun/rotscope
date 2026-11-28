@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { VERSION, ZONES, formatCompactTokens } from '../core/model.mjs';
 import { summarizeFleet } from '../core/metrics.mjs';
 import { buildSessionAdvice, normalizeCompactMode } from '../core/advisor.mjs';
@@ -6,6 +9,11 @@ import {
   findSessionByPrefix,
   normalizeAgentFilter,
 } from '../adapters/index.mjs';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+export const DASHBOARD_RESOURCE_URI = 'ui://rotscope/dashboard.html';
+export const DASHBOARD_MIME_TYPE = 'text/html;profile=mcp-app';
 
 export const SUPPORTED_PROTOCOL_VERSIONS = Object.freeze([
   '2025-06-18',
@@ -21,6 +29,7 @@ const JSONRPC_ERRORS = Object.freeze({
   METHOD_NOT_FOUND: -32601,
   INVALID_PARAMS: -32602,
   INTERNAL_ERROR: -32603,
+  RESOURCE_NOT_FOUND: -32002,
 });
 
 class InvalidParamsError extends Error {
@@ -31,10 +40,96 @@ class InvalidParamsError extends Error {
   }
 }
 
+class ResourceNotFoundError extends Error {
+  constructor(uri) {
+    super(`Resource not found: ${uri}`);
+    this.name = 'ResourceNotFoundError';
+    this.code = JSONRPC_ERRORS.RESOURCE_NOT_FOUND;
+  }
+}
+
+function readDashboardHtml() {
+  const customPath = process.env.ROTSCOPE_APP_HTML;
+  const htmlPath = customPath && customPath.trim()
+    ? customPath.trim()
+    : path.join(__dirname, 'ui', 'dashboard.html');
+  if (!fs.existsSync(htmlPath)) {
+    return '<!DOCTYPE html><html lang="en"><body><p>Rotscope dashboard UI asset missing.</p></body></html>';
+  }
+  return fs.readFileSync(htmlPath, 'utf8');
+}
+
+export const MCP_RESOURCES = Object.freeze([
+  {
+    uri: DASHBOARD_RESOURCE_URI,
+    name: 'rotscope-dashboard',
+    title: 'Rotscope — Context Rot Dashboard',
+    description:
+      'Zero-dependency interactive Context Rot dashboard showing Signal Ratio %, duplicate file reads, tool output bloat, subagent token rollups, and lossless /compact plans.',
+    mimeType: DASHBOARD_MIME_TYPE,
+    _meta: {
+      ui: {
+        prefersBorder: false,
+      },
+    },
+  },
+]);
+
 const SERVER_INSTRUCTIONS =
-  'Use rotscope to audit coding-agent context window health locally. Call check_context_health to inspect Signal Ratio %, Zone (SMART/CAUTION/ROT/CRITICAL), duplicate file reads, and tool bloat; call get_compact_plan before context rot degrades code quality; call list_recent_sessions to compare recent sessions.';
+  'Use rotscope to audit coding-agent context window health locally. Call open_rotscope_dashboard to launch the interactive Context Rot side-pane dashboard; call check_context_health to inspect Signal Ratio %, Zone (SMART/CAUTION/ROT/CRITICAL), duplicate file reads, and tool bloat; call get_compact_plan before context rot degrades code quality; call list_recent_sessions to compare recent sessions.';
 
 export const MCP_TOOLS = Object.freeze([
+  {
+    name: 'open_rotscope_dashboard',
+    title: 'Rotscope',
+    description:
+      'Open the interactive Rotscope Context Rot dashboard in the side pane (or inline) with fleet Signal Ratio %, waste breakdown, duplicate file reads, top bloating steps, subagent token rollups, and live /compact command generation.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        sessionId: {
+          type: 'string',
+          description: 'Optional session ID or prefix to focus in the forensic inspector.',
+        },
+        agent: {
+          type: 'string',
+          enum: ['all', 'claude', 'codex', 'gemini', 'antigravity'],
+          description: 'Optional agent filter (default: server --agent or "all").',
+        },
+        limit: {
+          type: 'integer',
+          minimum: 1,
+          maximum: 100,
+          default: 20,
+          description: 'Maximum number of recent sessions to include in the dashboard (default: 20, max: 100).',
+        },
+        dir: {
+          type: 'string',
+          description: 'Optional custom directory containing session transcripts.',
+        },
+      },
+      additionalProperties: false,
+    },
+    annotations: {
+      title: 'Open Rotscope Context Rot Dashboard',
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    _meta: {
+      ui: {
+        resourceUri: DASHBOARD_RESOURCE_URI,
+        visibility: ['model', 'app'],
+      },
+      'com.google.antigravity/ui': {
+        entrypoints: [
+          { type: 'aux_pane', title: 'Rotscope' },
+          { type: 'global', title: 'Rotscope' },
+        ],
+      },
+    },
+  },
   {
     name: 'check_context_health',
     description:
@@ -64,6 +159,12 @@ export const MCP_TOOLS = Object.freeze([
       destructiveHint: false,
       idempotentHint: true,
       openWorldHint: false,
+    },
+    _meta: {
+      ui: {
+        resourceUri: DASHBOARD_RESOURCE_URI,
+        visibility: ['model', 'app'],
+      },
     },
   },
   {
@@ -98,6 +199,11 @@ export const MCP_TOOLS = Object.freeze([
       destructiveHint: false,
       idempotentHint: true,
       openWorldHint: false,
+    },
+    _meta: {
+      ui: {
+        visibility: ['model', 'app'],
+      },
     },
   },
   {
@@ -135,6 +241,11 @@ export const MCP_TOOLS = Object.freeze([
       destructiveHint: false,
       idempotentHint: true,
       openWorldHint: false,
+    },
+    _meta: {
+      ui: {
+        visibility: ['model', 'app'],
+      },
     },
   },
 ]);
@@ -204,6 +315,171 @@ function resolveTargetSession(args, defaults) {
   return { session: latest[0] || null, requestedId: null, agent, dir };
 }
 
+function serializeSessionForDashboard(session) {
+  const m = session.metrics || {};
+  return {
+    id: session.id,
+    shortId: session.shortId,
+    agent: session.agent,
+    model: session.model,
+    title: session.title,
+    updatedAt: session.updatedAt,
+    currentContextTokens: session.currentContextTokens,
+    peakContextTokens: session.peakContextTokens,
+    windowBudgetTokens: session.windowBudgetTokens,
+    windowUsagePercent: session.windowUsagePercent,
+    turns: session.turns || {},
+    metrics: {
+      zone: m.zone,
+      signalRatioPercent: m.signalRatioPercent,
+      wastePercent: m.wastePercent,
+      totalWasteTokens: m.totalWasteTokens,
+      kvCacheHitPercent: m.kvCacheHitPercent,
+      sessionCacheReadPercent: m.sessionCacheReadPercent,
+      toolOutputBloatPercent: m.toolOutputBloatPercent,
+      duplicateReadTokens: m.duplicateReadTokens,
+      oversizedToolTokens: m.oversizedToolTokens,
+      staleCompactionTokens: m.staleCompactionTokens,
+    },
+    duplicateReads: (session.duplicateReads || []).slice(0, 10).map((d) => ({
+      basename: d.basename,
+      path: d.path,
+      reads: d.reads,
+      wastedTokens: d.wastedTokens,
+    })),
+    topBloatingSteps: (session.topBloatingSteps || []).slice(0, 10).map((s) => ({
+      step: s.step,
+      deltaTokens: s.deltaTokens,
+      percentOfContext: s.percentOfContext,
+      label: s.label,
+    })),
+    subagents: {
+      count: session.subagents?.count || 0,
+      totalPeakTokens: session.subagents?.totalPeakTokens || 0,
+      totalOutputTokens: session.subagents?.totalOutputTokens || 0,
+      totalSteps: session.subagents?.totalSteps || 0,
+      combinedContextTokens: session.subagents?.combinedContextTokens || 0,
+      items: (session.subagents?.items || []).slice(0, 10).map((item) => ({
+        id: item.id,
+        shortId: item.shortId,
+        model: item.model,
+        title: item.title,
+        currentContextTokens: item.currentContextTokens,
+        peakContextTokens: item.peakContextTokens,
+        outputTokens: item.outputTokens,
+      })),
+    },
+    touchedFiles: (session.touchedFiles || []).slice(-20),
+    advice: session.advice || null,
+  };
+}
+
+function buildCompactPlanPayload(session, mode) {
+  const advice = buildSessionAdvice(session, { mode });
+  const m = session.metrics || {};
+  const touchedFiles = Array.isArray(session.touchedFiles) ? session.touchedFiles : [];
+  return {
+    advice,
+    payload: {
+      sessionId: session.id,
+      shortId: session.shortId,
+      agent: session.agent,
+      zone: m.zone,
+      signalRatioPercent: m.signalRatioPercent,
+      wastePercent: m.wastePercent,
+      requestedMode: mode,
+      effectiveSeverity: advice.severity,
+      shouldCompactNow: advice.shouldCompactNow,
+      summary: advice.summary,
+      compactCommand: advice.compactPrompt,
+      touchedFilesToPreserve: touchedFiles,
+      preservedBasenames: advice.preservedFiles,
+      subagentOffloadAdvice: advice.subagentOffloadAdvice,
+      tips: advice.tips,
+    },
+  };
+}
+
+function executeOpenRotscopeDashboard(args, defaults) {
+  const { agent, dir } = resolveEffectiveScope(args, defaults);
+
+  let limit = 20;
+  if (args.limit !== undefined) {
+    const n = Number(args.limit);
+    if (!Number.isFinite(n) || n < 1 || !Number.isInteger(n)) {
+      throw new InvalidParamsError('Parameter "limit" must be a positive integer (1..100).');
+    }
+    limit = Math.min(100, n);
+  }
+
+  let requestedSessionId = null;
+  if (args.sessionId !== undefined) {
+    if (typeof args.sessionId !== 'string' || !args.sessionId.trim()) {
+      throw new InvalidParamsError('Parameter "sessionId" must be a non-empty string.');
+    }
+    requestedSessionId = args.sessionId.trim();
+  }
+
+  const sessions = discoverSessions({ agent, dir, limit });
+  let selected = null;
+  if (requestedSessionId) {
+    const prefix = requestedSessionId.toLowerCase();
+    selected = sessions.find((s) => s.id.toLowerCase().startsWith(prefix))
+      || findSessionByPrefix(requestedSessionId, { agent, dir });
+    if (selected && !sessions.some((s) => s.id === selected.id)) {
+      sessions.unshift(selected);
+    }
+  }
+  if (!selected) {
+    selected = sessions[0] || null;
+  }
+
+  const fleet = summarizeFleet(sessions);
+  const serializedSessions = sessions.map(serializeSessionForDashboard);
+  const selectedDetail = selected ? serializeSessionForDashboard(selected) : null;
+  const compactPlan = selected ? buildCompactPlanPayload(selected, 'auto').payload : null;
+  const generatedAt = new Date().toISOString();
+
+  const structuredContent = {
+    version: VERSION,
+    generatedAt,
+    activeAgent: agent,
+    fleet,
+    sessions: serializedSessions,
+    selectedSessionId: selected?.id || null,
+    selectedSession: selectedDetail,
+    compactPlan,
+  };
+
+  if (!selected) {
+    return {
+      content: [
+        {
+          type: 'text',
+          text: `⚪ **Rotscope Dashboard** — No local coding-agent transcripts found for filter \`${agent}\`.`,
+        },
+      ],
+      structuredContent,
+    };
+  }
+
+  const verdict = buildVerdictText(selected);
+  const lines = [
+    `## Rotscope Context Rot Dashboard (${sessions.length} scanned · Avg Signal ${fleet.avgSignalRatioPercent}% · ${formatCompactTokens(fleet.totalWasteTokens)} total waste)`,
+    '',
+    `- **Focused Session**: \`${selected.shortId}\` (\`${selected.agent}\` · \`${selected.model}\`) — ${verdict}`,
+    `- **Context Load**: ${formatCompactTokens(selected.currentContextTokens)} / ${formatCompactTokens(selected.windowBudgetTokens)} (${selected.windowUsagePercent}%) · **KV-Cache Hit**: ${selected.metrics?.kvCacheHitPercent ?? 0}%`,
+  ];
+  if (compactPlan?.compactCommand) {
+    lines.push(`- **Suggested Command**: \`${compactPlan.compactCommand}\``);
+  }
+
+  return {
+    content: [{ type: 'text', text: lines.join('\n') }],
+    structuredContent,
+  };
+}
+
 function executeCheckContextHealth(args, defaults) {
   const { session, requestedId } = resolveTargetSession(args, defaults);
 
@@ -265,15 +541,21 @@ function executeCheckContextHealth(args, defaults) {
     signalRatioPercent: m.signalRatioPercent,
     wastePercent: m.wastePercent,
     totalWasteTokens: m.totalWasteTokens,
+    duplicateReadTokens: m.duplicateReadTokens,
+    oversizedToolTokens: m.oversizedToolTokens,
+    staleCompactionTokens: m.staleCompactionTokens,
     currentContextTokens: session.currentContextTokens,
+    peakContextTokens: session.peakContextTokens,
     windowBudgetTokens: session.windowBudgetTokens,
     windowUsagePercent: session.windowUsagePercent,
     kvCacheHitPercent: m.kvCacheHitPercent,
     sessionCacheReadPercent: m.sessionCacheReadPercent,
     toolOutputBloatPercent: m.toolOutputBloatPercent,
     shouldCompactNow: Boolean(session.advice?.shouldCompactNow),
+    turns: session.turns || {},
     duplicateReads: (session.duplicateReads || []).slice(0, 5).map((d) => ({
       file: d.basename,
+      basename: d.basename,
       path: d.path,
       reads: d.reads,
       wastedTokens: d.wastedTokens,
@@ -284,6 +566,9 @@ function executeCheckContextHealth(args, defaults) {
       percentOfContext: s.percentOfContext,
       label: s.label,
     })),
+    subagents: session.subagents || { count: 0, items: [] },
+    touchedFiles: (session.touchedFiles || []).slice(-15),
+    advice: session.advice || null,
   };
 
   const lines = [
@@ -314,6 +599,7 @@ function executeCheckContextHealth(args, defaults) {
 
   return {
     content: [{ type: 'text', text: lines.join('\n') }],
+    structuredContent: payload,
   };
 }
 
@@ -387,6 +673,7 @@ function executeListRecentSessions(args, defaults) {
 
   return {
     content: [{ type: 'text', text: lines.join('\n') }],
+    structuredContent: { fleet, sessions: compactItems },
   };
 }
 
@@ -426,26 +713,9 @@ function executeGetCompactPlan(args, defaults) {
     };
   }
 
-  const advice = buildSessionAdvice(session, { mode });
+  const { advice, payload: planPayload } = buildCompactPlanPayload(session, mode);
   const m = session.metrics || {};
   const touchedFiles = Array.isArray(session.touchedFiles) ? session.touchedFiles : [];
-
-  const planPayload = {
-    sessionId: session.id,
-    shortId: session.shortId,
-    agent: session.agent,
-    zone: m.zone,
-    signalRatioPercent: m.signalRatioPercent,
-    wastePercent: m.wastePercent,
-    requestedMode: mode,
-    effectiveSeverity: advice.severity,
-    shouldCompactNow: advice.shouldCompactNow,
-    compactCommand: advice.compactPrompt,
-    touchedFilesToPreserve: touchedFiles,
-    preservedBasenames: advice.preservedFiles,
-    subagentOffloadAdvice: advice.subagentOffloadAdvice,
-    tips: advice.tips,
-  };
 
   const preservedDisplay = touchedFiles.length > 0
     ? touchedFiles.slice(-10).map((f) => `- \`${f}\``)
@@ -479,6 +749,7 @@ function executeGetCompactPlan(args, defaults) {
 
   return {
     content: [{ type: 'text', text: lines.join('\n') }],
+    structuredContent: planPayload,
   };
 }
 
@@ -552,6 +823,10 @@ export function handleJsonRpcMessage(msg, defaults = {}) {
             tools: {
               listChanged: false,
             },
+            resources: {
+              subscribe: false,
+              listChanged: false,
+            },
           },
           serverInfo: {
             name: 'rotscope',
@@ -567,6 +842,50 @@ export function handleJsonRpcMessage(msg, defaults = {}) {
         jsonrpc: '2.0',
         id,
         result: {},
+      };
+    }
+
+    if (method === 'resources/list') {
+      return {
+        jsonrpc: '2.0',
+        id,
+        result: {
+          resources: MCP_RESOURCES,
+        },
+      };
+    }
+
+    if (method === 'resources/read') {
+      if (!params || typeof params.uri !== 'string' || !params.uri.trim()) {
+        throw new InvalidParamsError('Missing required string parameter "uri" in resources/read.');
+      }
+      const uri = params.uri.trim();
+      if (uri !== DASHBOARD_RESOURCE_URI) {
+        throw new ResourceNotFoundError(uri);
+      }
+      return {
+        jsonrpc: '2.0',
+        id,
+        result: {
+          contents: [
+            {
+              uri: DASHBOARD_RESOURCE_URI,
+              mimeType: DASHBOARD_MIME_TYPE,
+              text: readDashboardHtml(),
+              _meta: {
+                ui: {
+                  prefersBorder: false,
+                  csp: {
+                    connectDomains: [],
+                    resourceDomains: [],
+                    frameDomains: [],
+                    baseUriDomains: [],
+                  },
+                },
+              },
+            },
+          ],
+        },
       };
     }
 
@@ -592,7 +911,9 @@ export function handleJsonRpcMessage(msg, defaults = {}) {
 
       const toolName = params.name.trim();
       let toolResult;
-      if (toolName === 'check_context_health') {
+      if (toolName === 'open_rotscope_dashboard') {
+        toolResult = executeOpenRotscopeDashboard(rawArgs, defaults);
+      } else if (toolName === 'check_context_health') {
         toolResult = executeCheckContextHealth(rawArgs, defaults);
       } else if (toolName === 'list_recent_sessions') {
         toolResult = executeListRecentSessions(rawArgs, defaults);
@@ -624,6 +945,17 @@ export function handleJsonRpcMessage(msg, defaults = {}) {
         id,
         error: {
           code: JSONRPC_ERRORS.INVALID_PARAMS,
+          message: err.message,
+        },
+      };
+    }
+
+    if (err instanceof ResourceNotFoundError) {
+      return {
+        jsonrpc: '2.0',
+        id,
+        error: {
+          code: JSONRPC_ERRORS.RESOURCE_NOT_FOUND,
           message: err.message,
         },
       };

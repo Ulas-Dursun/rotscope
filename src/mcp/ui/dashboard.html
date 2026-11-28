@@ -1,0 +1,1365 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Rotscope — Context Rot Dashboard</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg-primary: var(--color-background-primary, #0d1117);
+      --bg-secondary: var(--color-background-secondary, #161b22);
+      --bg-tertiary: var(--color-background-tertiary, #1f2630);
+      --text-primary: var(--color-text-primary, #e6edf3);
+      --text-secondary: var(--color-text-secondary, #9aa5b1);
+      --text-tertiary: var(--color-text-tertiary, #6e7681);
+      --border-primary: var(--color-border-primary, #30363d);
+      --border-secondary: var(--color-border-secondary, #21262d);
+      --accent: var(--color-text-info, #58a6ff);
+      --accent-bg: var(--color-background-info, rgba(56, 139, 253, 0.14));
+      --smart: var(--color-text-success, #3fb950);
+      --smart-bg: var(--color-background-success, rgba(63, 185, 80, 0.15));
+      --caution: var(--color-text-warning, #d29922);
+      --caution-bg: var(--color-background-warning, rgba(210, 153, 34, 0.16));
+      --rot: var(--color-text-danger, #f85149);
+      --rot-bg: var(--color-background-danger, rgba(248, 81, 73, 0.16));
+      --critical: #ff4d6d;
+      --critical-bg: rgba(255, 77, 109, 0.2);
+      --font-ui: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+      --font-code: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+      --radius-sm: var(--border-radius-sm, 6px);
+      --radius-md: var(--border-radius-md, 10px);
+    }
+
+    html[data-theme="light"] {
+      color-scheme: light;
+      --bg-primary: var(--color-background-primary, #ffffff);
+      --bg-secondary: var(--color-background-secondary, #f6f8fa);
+      --bg-tertiary: var(--color-background-tertiary, #eaeef2);
+      --text-primary: var(--color-text-primary, #1f2328);
+      --text-secondary: var(--color-text-secondary, #59636e);
+      --text-tertiary: var(--color-text-tertiary, #768390);
+      --border-primary: var(--color-border-primary, #d0d7de);
+      --border-secondary: var(--color-border-secondary, #e5e9ee);
+      --accent: var(--color-text-info, #0969da);
+      --accent-bg: var(--color-background-info, rgba(9, 105, 218, 0.1));
+      --smart: var(--color-text-success, #1a7f37);
+      --smart-bg: var(--color-background-success, rgba(26, 127, 55, 0.12));
+      --caution: var(--color-text-warning, #9a6700);
+      --caution-bg: var(--color-background-warning, rgba(154, 103, 0, 0.13));
+      --rot: var(--color-text-danger, #cf222e);
+      --rot-bg: var(--color-background-danger, rgba(207, 34, 46, 0.12));
+      --critical: #b6022e;
+      --critical-bg: rgba(182, 2, 46, 0.16);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      font-family: var(--font-ui);
+      font-size: 13px;
+      line-height: 1.45;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .app {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 12px;
+      max-width: 1280px;
+      margin: 0 auto;
+    }
+
+    /* Header */
+    .header {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-primary);
+      border-radius: var(--radius-md);
+      padding: 12px;
+    }
+
+    .header-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--smart);
+      box-shadow: 0 0 8px var(--smart);
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-weight: 700;
+      font-size: 14px;
+      letter-spacing: -0.01em;
+    }
+
+    .brand-version {
+      font-family: var(--font-code);
+      font-size: 11px;
+      color: var(--text-tertiary);
+      background: var(--bg-tertiary);
+      padding: 1px 6px;
+      border-radius: 999px;
+      border: 1px solid var(--border-secondary);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: var(--bg-tertiary);
+      color: var(--text-primary);
+      border: 1px solid var(--border-primary);
+      border-radius: var(--radius-sm);
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 500;
+      font-family: var(--font-ui);
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .btn:hover:not(:disabled) {
+      border-color: var(--accent);
+      background: var(--accent-bg);
+    }
+
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: default;
+    }
+
+    .btn-primary {
+      background: var(--accent-bg);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      filter: brightness(1.1);
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .kpi-card {
+      background: var(--bg-primary);
+      border: 1px solid var(--border-secondary);
+      border-radius: var(--radius-sm);
+      padding: 8px 10px;
+    }
+
+    .kpi-label {
+      font-size: 11px;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .kpi-value {
+      font-size: 18px;
+      font-weight: 700;
+      font-family: var(--font-code);
+      margin-top: 2px;
+    }
+
+    .filter-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .pill {
+      background: var(--bg-primary);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-primary);
+      border-radius: 999px;
+      padding: 3px 10px;
+      font-size: 11.5px;
+      font-weight: 500;
+      cursor: pointer;
+      font-family: var(--font-ui);
+      transition: all 0.15s ease;
+    }
+
+    .pill:hover {
+      color: var(--text-primary);
+      border-color: var(--accent);
+    }
+
+    .pill.active {
+      background: var(--accent-bg);
+      color: var(--accent);
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+
+    /* Main Split Layout */
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(250px, 340px) minmax(0, 1fr);
+      gap: 12px;
+      align-items: start;
+    }
+
+    @media (max-width: 680px) {
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+      .kpi-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+
+    .panel {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-primary);
+      border-radius: var(--radius-md);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .panel-title {
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    /* Session List */
+    .session-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 620px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+
+    .session-card {
+      background: var(--bg-primary);
+      border: 1px solid var(--border-secondary);
+      border-radius: var(--radius-sm);
+      padding: 9px 10px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      text-align: left;
+      color: inherit;
+      font-family: inherit;
+      width: 100%;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .session-card:hover {
+      border-color: var(--border-primary);
+      background: var(--bg-tertiary);
+    }
+
+    .session-card.selected {
+      border-color: var(--accent);
+      box-shadow: inset 3px 0 0 var(--accent);
+    }
+
+    .card-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .card-title {
+      font-weight: 600;
+      font-size: 12.5px;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .card-meta {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      font-size: 11px;
+      color: var(--text-secondary);
+      font-family: var(--font-code);
+    }
+
+    /* Zone Badges & Tags */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 700;
+      font-family: var(--font-code);
+      letter-spacing: 0.03em;
+      flex-shrink: 0;
+    }
+
+    .zone-SMART { color: var(--smart); background: var(--smart-bg); }
+    .zone-CAUTION { color: var(--caution); background: var(--caution-bg); }
+    .zone-ROT { color: var(--rot); background: var(--rot-bg); }
+    .zone-CRITICAL { color: var(--critical); background: var(--critical-bg); }
+
+    .agent-tag {
+      font-family: var(--font-code);
+      font-size: 10.5px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: var(--bg-tertiary);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-secondary);
+    }
+
+    /* Progress Bar */
+    .progress-track {
+      width: 100%;
+      height: 6px;
+      background: var(--bg-tertiary);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.25s ease;
+    }
+
+    .fill-SMART { background: var(--smart); }
+    .fill-CAUTION { background: var(--caution); }
+    .fill-ROT { background: var(--rot); }
+    .fill-CRITICAL { background: var(--critical); }
+
+    /* Inspector Sections */
+    .section {
+      background: var(--bg-primary);
+      border: 1px solid var(--border-secondary);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-secondary);
+    }
+
+    .inspector-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-primary);
+      word-break: break-word;
+    }
+
+    .inspector-sub {
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      font-family: var(--font-code);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .stat-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+      gap: 8px;
+    }
+
+    .stat-box {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-secondary);
+      border-radius: var(--radius-sm);
+      padding: 7px 9px;
+    }
+
+    .stat-box-label {
+      font-size: 10.5px;
+      color: var(--text-secondary);
+    }
+
+    .stat-box-val {
+      font-family: var(--font-code);
+      font-size: 14px;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+
+    .waste-bars {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .waste-row {
+      display: grid;
+      grid-template-columns: 120px 1fr 62px;
+      align-items: center;
+      gap: 8px;
+      font-size: 11.5px;
+    }
+
+    .waste-val {
+      text-align: right;
+      font-family: var(--font-code);
+      color: var(--text-secondary);
+    }
+
+    /* Tables & Lists */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    th {
+      text-align: left;
+      font-size: 10.5px;
+      text-transform: uppercase;
+      color: var(--text-tertiary);
+      padding: 4px 6px;
+      border-bottom: 1px solid var(--border-secondary);
+    }
+
+    td {
+      padding: 6px;
+      border-bottom: 1px solid var(--border-secondary);
+      vertical-align: top;
+    }
+
+    tr:last-child td { border-bottom: none; }
+
+    .mono { font-family: var(--font-code); }
+    .muted { color: var(--text-secondary); }
+    .dim { color: var(--text-tertiary); font-size: 11px; }
+
+    .step-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .step-item {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 5px 8px;
+      background: var(--bg-secondary);
+      border-radius: 5px;
+      font-size: 12px;
+    }
+
+    .step-delta {
+      font-family: var(--font-code);
+      font-weight: 700;
+      color: var(--rot);
+      flex-shrink: 0;
+    }
+
+    .step-label {
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* Compaction Card */
+    .mode-bar {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+
+    .mode-btn {
+      background: var(--bg-secondary);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-primary);
+      border-radius: 5px;
+      padding: 3px 9px;
+      font-size: 11.5px;
+      font-family: var(--font-code);
+      cursor: pointer;
+    }
+
+    .mode-btn.active {
+      background: var(--accent-bg);
+      color: var(--accent);
+      border-color: var(--accent);
+      font-weight: 700;
+    }
+
+    .cmd-box {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-primary);
+      border-radius: var(--radius-sm);
+      padding: 9px 10px;
+      font-family: var(--font-code);
+      font-size: 11.5px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+      color: var(--text-primary);
+      max-height: 180px;
+      overflow-y: auto;
+    }
+
+    .file-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+
+    .file-chip {
+      font-family: var(--font-code);
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 4px;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-secondary);
+      color: var(--text-secondary);
+    }
+
+    .empty-state {
+      padding: 20px 12px;
+      text-align: center;
+      color: var(--text-secondary);
+      font-size: 12.5px;
+    }
+
+    .status-line {
+      font-size: 11px;
+      color: var(--text-tertiary);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0 2px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app" id="app">
+    <header class="header">
+      <div class="header-top">
+        <div class="brand">
+          <span class="brand-dot" id="brandDot"></span>
+          <span class="brand-title">Rotscope</span>
+          <span class="brand-version" id="brandVersion">v0.3.0</span>
+        </div>
+        <button class="btn" id="refreshBtn" type="button">↻ Refresh</button>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Avg Signal</div>
+          <div class="kpi-value" id="kpiSignal">--%</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Total Waste</div>
+          <div class="kpi-value" id="kpiWaste">--</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Sessions</div>
+          <div class="kpi-value" id="kpiCount">0</div>
+        </div>
+      </div>
+
+      <div class="filter-row" id="agentFilters" role="group" aria-label="Filter by coding agent">
+        <button class="pill active" data-agent="all" type="button">All</button>
+        <button class="pill" data-agent="claude" type="button">Claude</button>
+        <button class="pill" data-agent="codex" type="button">Codex</button>
+        <button class="pill" data-agent="gemini" type="button">Gemini</button>
+        <button class="pill" data-agent="antigravity" type="button">Antigravity</button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="panel" aria-label="Scanned sessions">
+        <div class="panel-title">
+          <span>Sessions</span>
+          <span class="dim mono" id="sessionCountLabel">0</span>
+        </div>
+        <div class="session-list" id="sessionList">
+          <div class="empty-state">Connecting to Rotscope MCP server…</div>
+        </div>
+      </section>
+
+      <section class="panel" aria-label="Forensic inspector" id="inspectorPanel">
+        <div class="panel-title">
+          <span>Forensic Inspector</span>
+          <span class="dim mono" id="inspectorId"></span>
+        </div>
+        <div id="inspectorBody">
+          <div class="empty-state">Select a session to inspect Signal Ratio, duplicate file reads, tool bloat, and compaction plans.</div>
+        </div>
+      </section>
+    </main>
+
+    <div class="status-line">
+      <span id="statusText">Initializing MCP App bridge…</span>
+      <span class="mono" id="updatedAt"></span>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const APP_INFO = { name: 'rotscope', version: '0.3.0' };
+      const MCP_APP_PROTOCOL_VERSION = '2026-01-26';
+
+      const state = {
+        connected: false,
+        loading: false,
+        activeAgent: 'all',
+        fleet: null,
+        sessions: [],
+        selectedSessionId: null,
+        compactMode: 'auto',
+        compactPlan: null,
+        compactLoading: false,
+        generatedAt: null,
+        receivedInitialResult: false,
+      };
+
+      // --- Zero-Dependency MCP Apps postMessage JSON-RPC 2.0 Client ---
+      let rpcId = 1;
+      const pendingRequests = new Map();
+
+      function postToHost(payload) {
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage(payload, '*');
+        }
+      }
+
+      function sendRequest(method, params) {
+        const id = rpcId++;
+        return new Promise((resolve, reject) => {
+          const timer = setTimeout(() => {
+            pendingRequests.delete(id);
+            reject(new Error('MCP App request timed out: ' + method));
+          }, 15000);
+          pendingRequests.set(id, { resolve, reject, timer });
+          postToHost({ jsonrpc: '2.0', id, method, params: params || {} });
+        });
+      }
+
+      function sendNotification(method, params) {
+        postToHost({ jsonrpc: '2.0', method, params: params || {} });
+      }
+
+      function applyHostContext(ctx) {
+        if (!ctx || typeof ctx !== 'object') return;
+        if (ctx.theme === 'light' || ctx.theme === 'dark') {
+          document.documentElement.setAttribute('data-theme', ctx.theme);
+          document.documentElement.style.colorScheme = ctx.theme;
+        }
+        const vars = ctx.styles && ctx.styles.variables;
+        if (vars && typeof vars === 'object') {
+          for (const [key, val] of Object.entries(vars)) {
+            if (typeof val === 'string' && key.startsWith('--')) {
+              document.documentElement.style.setProperty(key, val);
+            }
+          }
+        }
+      }
+
+      function parseToolResultPayload(result) {
+        if (!result || typeof result !== 'object') return null;
+        if (result.structuredContent && typeof result.structuredContent === 'object') {
+          return result.structuredContent;
+        }
+        if (Array.isArray(result.content)) {
+          for (const block of result.content) {
+            if (block && block.type === 'text' && typeof block.text === 'string') {
+              const match = block.text.match(/```json\s*([\s\S]*?)```/);
+              if (match) {
+                try { return JSON.parse(match[1]); } catch {}
+              }
+            }
+          }
+        }
+        return null;
+      }
+
+      function normalizeFilterKey(agent) {
+        if (!agent || agent === 'all') return 'all';
+        if (agent === 'claude-code' || agent === 'claude') return 'claude';
+        if (agent === 'gemini-cli' || agent === 'gemini') return 'gemini';
+        if (agent === 'codex') return 'codex';
+        if (agent === 'antigravity') return 'antigravity';
+        return 'all';
+      }
+
+      function agentLabel(agent) {
+        switch (agent) {
+          case 'claude-code': return 'Claude';
+          case 'codex': return 'Codex';
+          case 'gemini-cli': return 'Gemini';
+          case 'antigravity': return 'Antigravity';
+          default: return agent || 'Unknown';
+        }
+      }
+
+      function formatTokens(n) {
+        const val = Number(n) || 0;
+        const abs = Math.abs(val);
+        const sign = val < 0 ? '-' : '';
+        if (abs >= 1000000) return sign + (abs / 1000000).toFixed(2) + 'M';
+        if (abs >= 100000) return sign + Math.round(abs / 1000) + 'K';
+        if (abs >= 1000) return sign + (abs / 1000).toFixed(1) + 'K';
+        return sign + Math.round(abs);
+      }
+
+      function escapeHtml(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function hydrateFromDashboardPayload(data) {
+        if (!data || typeof data !== 'object') return;
+        state.receivedInitialResult = true;
+
+        // Full dashboard snapshot from open_rotscope_dashboard
+        if (Array.isArray(data.sessions)) {
+          state.fleet = data.fleet || null;
+          state.sessions = data.sessions;
+          state.activeAgent = normalizeFilterKey(data.activeAgent || state.activeAgent);
+          state.generatedAt = data.generatedAt || new Date().toISOString();
+          if (data.version) {
+            document.getElementById('brandVersion').textContent = 'v' + data.version;
+          }
+
+          const preferredId = data.selectedSessionId || state.selectedSessionId;
+          const exists = preferredId && state.sessions.some((s) => s.id === preferredId);
+          state.selectedSessionId = exists
+            ? preferredId
+            : (state.sessions[0] ? state.sessions[0].id : null);
+
+          if (data.compactPlan && (!preferredId || data.compactPlan.sessionId === state.selectedSessionId)) {
+            state.compactPlan = data.compactPlan;
+            state.compactMode = data.compactPlan.requestedMode || 'auto';
+          } else {
+            const sel = getSelectedSession();
+            state.compactPlan = sel ? buildFallbackPlan(sel) : null;
+          }
+          render();
+          return;
+        }
+
+        // Single-session payload (e.g. inline check_context_health)
+        if (data.sessionId) {
+          const single = {
+            id: data.sessionId,
+            shortId: data.shortId || String(data.sessionId).slice(0, 8),
+            agent: data.agent || 'unknown',
+            model: data.model || 'unknown',
+            title: data.title || data.shortId || 'Active Session',
+            currentContextTokens: data.currentContextTokens || 0,
+            peakContextTokens: data.peakContextTokens || data.currentContextTokens || 0,
+            windowBudgetTokens: data.windowBudgetTokens || 200000,
+            windowUsagePercent: data.windowUsagePercent || 0,
+            turns: data.turns || {},
+            metrics: {
+              zone: data.zone || 'SMART',
+              signalRatioPercent: data.signalRatioPercent ?? 100,
+              wastePercent: data.wastePercent ?? 0,
+              totalWasteTokens: data.totalWasteTokens ?? 0,
+              kvCacheHitPercent: data.kvCacheHitPercent ?? 0,
+              sessionCacheReadPercent: data.sessionCacheReadPercent ?? 0,
+              toolOutputBloatPercent: data.toolOutputBloatPercent ?? 0,
+              duplicateReadTokens: data.duplicateReadTokens ?? 0,
+              oversizedToolTokens: data.oversizedToolTokens ?? 0,
+              staleCompactionTokens: data.staleCompactionTokens ?? 0,
+            },
+            duplicateReads: (data.duplicateReads || []).map((d) => ({
+              basename: d.basename || d.file || 'file',
+              path: d.path || '',
+              reads: d.reads || 0,
+              wastedTokens: d.wastedTokens || 0,
+            })),
+            topBloatingSteps: data.topBloatingSteps || [],
+            subagents: data.subagents || { count: 0, items: [] },
+            touchedFiles: data.touchedFiles || [],
+            advice: data.advice || null,
+          };
+          state.sessions = [single];
+          state.selectedSessionId = single.id;
+          state.fleet = {
+            sessionCount: 1,
+            avgSignalRatioPercent: single.metrics.signalRatioPercent,
+            totalWasteTokens: single.metrics.totalWasteTokens,
+          };
+          state.compactPlan = buildFallbackPlan(single);
+          state.generatedAt = new Date().toISOString();
+          render();
+
+          // Quietly enrich with full fleet list from server
+          if (state.connected) {
+            refreshDashboard(state.activeAgent, single.id, true);
+          }
+        }
+      }
+
+      function buildFallbackPlan(session) {
+        if (!session) return null;
+        const adv = session.advice || {};
+        return {
+          sessionId: session.id,
+          shortId: session.shortId,
+          agent: session.agent,
+          zone: session.metrics?.zone || 'SMART',
+          signalRatioPercent: session.metrics?.signalRatioPercent ?? 100,
+          wastePercent: session.metrics?.wastePercent ?? 0,
+          requestedMode: 'auto',
+          effectiveSeverity: adv.severity || 'low',
+          shouldCompactNow: Boolean(adv.shouldCompactNow),
+          compactCommand: adv.compactPrompt || '/compact Keep key decisions and touched files; drop verbose command outputs.',
+          touchedFilesToPreserve: session.touchedFiles || [],
+          preservedBasenames: adv.preservedFiles || [],
+          subagentOffloadAdvice: adv.subagentOffloadAdvice || '',
+          summary: adv.summary || '',
+          tips: adv.tips || [],
+        };
+      }
+
+      function getSelectedSession() {
+        return state.sessions.find((s) => s.id === state.selectedSessionId) || state.sessions[0] || null;
+      }
+
+      async function callServerTool(name, args) {
+        return sendRequest('tools/call', { name, arguments: args || {} });
+      }
+
+      async function refreshDashboard(agentFilter, focusSessionId, silent) {
+        if (!state.connected) return;
+        if (!silent) {
+          state.loading = true;
+          setStatus('Refreshing sessions…');
+          document.getElementById('refreshBtn').disabled = true;
+        }
+        try {
+          const toolArgs = { limit: 25 };
+          if (agentFilter && agentFilter !== 'all') toolArgs.agent = agentFilter;
+          if (focusSessionId) toolArgs.sessionId = focusSessionId;
+          const res = await callServerTool('open_rotscope_dashboard', toolArgs);
+          const payload = parseToolResultPayload(res);
+          if (payload) {
+            hydrateFromDashboardPayload(payload);
+            setStatus('Live · ' + state.sessions.length + ' session(s) scanned');
+          }
+        } catch (err) {
+          setStatus('Refresh failed: ' + (err && err.message ? err.message : 'unknown error'));
+        } finally {
+          state.loading = false;
+          document.getElementById('refreshBtn').disabled = false;
+        }
+      }
+
+      async function fetchCompactPlan(sessionId, mode) {
+        if (!sessionId) return;
+        state.compactMode = mode;
+        state.compactLoading = true;
+        renderInspector();
+        try {
+          if (!state.connected) return;
+          const res = await callServerTool('get_compact_plan', { sessionId, mode });
+          const payload = parseToolResultPayload(res);
+          if (payload && payload.compactCommand) {
+            state.compactPlan = payload;
+          }
+        } catch (err) {
+          setStatus('Compact plan error: ' + (err && err.message ? err.message : 'failed'));
+        } finally {
+          state.compactLoading = false;
+          renderInspector();
+        }
+      }
+
+      async function copyText(text, btn) {
+        const value = String(text || '');
+        let ok = false;
+        try {
+          if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            await navigator.clipboard.writeText(value);
+            ok = true;
+          }
+        } catch {}
+
+        if (!ok) {
+          try {
+            const ta = document.createElement('textarea');
+            ta.value = value;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            ta.style.left = '-9999px';
+            document.body.appendChild(ta);
+            ta.select();
+            ok = document.execCommand('copy');
+            document.body.removeChild(ta);
+          } catch {}
+        }
+
+        if (btn) {
+          const orig = btn.textContent;
+          btn.textContent = ok ? '✓ Copied!' : 'Copy failed';
+          setTimeout(() => { btn.textContent = orig; }, 1600);
+        }
+      }
+
+      function setStatus(text) {
+        const el = document.getElementById('statusText');
+        if (el) el.textContent = text;
+      }
+
+      function zoneColorVar(zone) {
+        if (zone === 'CRITICAL') return 'var(--critical)';
+        if (zone === 'ROT') return 'var(--rot)';
+        if (zone === 'CAUTION') return 'var(--caution)';
+        return 'var(--smart)';
+      }
+
+      function renderHeader() {
+        const fleet = state.fleet || { sessionCount: state.sessions.length, avgSignalRatioPercent: 100, totalWasteTokens: 0 };
+        const avgSig = fleet.sessionCount > 0 ? Math.round(fleet.avgSignalRatioPercent ?? 100) : '--';
+        const kpiSignal = document.getElementById('kpiSignal');
+        kpiSignal.textContent = avgSig === '--' ? '--%' : avgSig + '%';
+        kpiSignal.style.color = avgSig === '--'
+          ? 'var(--text-primary)'
+          : avgSig >= 65 ? 'var(--smart)' : avgSig >= 50 ? 'var(--caution)' : 'var(--rot)';
+
+        document.getElementById('kpiWaste').textContent = formatTokens(fleet.totalWasteTokens || 0);
+        document.getElementById('kpiCount').textContent = String(fleet.sessionCount ?? state.sessions.length);
+
+        const dot = document.getElementById('brandDot');
+        const worst = state.sessions.reduce((acc, s) => {
+          const order = { SMART: 0, CAUTION: 1, ROT: 2, CRITICAL: 3 };
+          const z = s.metrics?.zone || 'SMART';
+          return (order[z] || 0) > (order[acc] || 0) ? z : acc;
+        }, 'SMART');
+        dot.style.background = zoneColorVar(worst);
+        dot.style.boxShadow = '0 0 8px ' + zoneColorVar(worst);
+
+        document.querySelectorAll('#agentFilters .pill').forEach((pill) => {
+          pill.classList.toggle('active', pill.dataset.agent === state.activeAgent);
+        });
+
+        const upd = document.getElementById('updatedAt');
+        if (state.generatedAt) {
+          const d = new Date(state.generatedAt);
+          upd.textContent = isNaN(d.getTime()) ? '' : 'Updated ' + d.toLocaleTimeString();
+        }
+      }
+
+      function renderSessionList() {
+        const listEl = document.getElementById('sessionList');
+        const countEl = document.getElementById('sessionCountLabel');
+        countEl.textContent = String(state.sessions.length);
+
+        if (state.sessions.length === 0) {
+          listEl.innerHTML = '<div class="empty-state">No coding-agent sessions found for this filter.</div>';
+          return;
+        }
+
+        listEl.innerHTML = state.sessions.map((s) => {
+          const m = s.metrics || {};
+          const zone = m.zone || 'SMART';
+          const sig = Math.max(0, Math.min(100, Math.round(m.signalRatioPercent ?? 100)));
+          const selected = s.id === state.selectedSessionId ? ' selected' : '';
+          const ctxStr = formatTokens(s.currentContextTokens) + '/' + formatTokens(s.windowBudgetTokens);
+          const cachePct = Math.round(m.kvCacheHitPercent ?? 0);
+          const wasteStr = formatTokens(m.totalWasteTokens ?? 0);
+
+          return (
+            '<button type="button" class="session-card' + selected + '" data-session-id="' + escapeHtml(s.id) + '">' +
+              '<div class="card-row">' +
+                '<span class="card-title" title="' + escapeHtml(s.title || s.shortId) + '">' + escapeHtml(s.title || s.shortId) + '</span>' +
+                '<span class="badge zone-' + escapeHtml(zone) + '">' + escapeHtml(zone) + '</span>' +
+              '</div>' +
+              '<div class="progress-track"><div class="progress-fill fill-' + escapeHtml(zone) + '" style="width:' + sig + '%"></div></div>' +
+              '<div class="card-row">' +
+                '<div class="card-meta">' +
+                  '<span class="agent-tag">' + escapeHtml(agentLabel(s.agent)) + '</span>' +
+                  '<span>' + sig + '% sig</span>' +
+                  '<span>' + escapeHtml(ctxStr) + '</span>' +
+                '</div>' +
+                '<div class="card-meta">' +
+                  '<span>' + cachePct + '% cache</span>' +
+                  '<span>' + escapeHtml(wasteStr) + ' waste</span>' +
+                '</div>' +
+              '</div>' +
+            '</button>'
+          );
+        }).join('');
+
+        listEl.querySelectorAll('.session-card').forEach((card) => {
+          card.addEventListener('click', () => {
+            const id = card.dataset.sessionId;
+            if (!id || id === state.selectedSessionId) return;
+            state.selectedSessionId = id;
+            const sel = getSelectedSession();
+            state.compactMode = 'auto';
+            state.compactPlan = buildFallbackPlan(sel);
+            renderSessionList();
+            renderInspector();
+            fetchCompactPlan(id, 'auto');
+          });
+        });
+      }
+
+      function renderInspector() {
+        const body = document.getElementById('inspectorBody');
+        const idLabel = document.getElementById('inspectorId');
+        const s = getSelectedSession();
+
+        if (!s) {
+          idLabel.textContent = '';
+          body.innerHTML = '<div class="empty-state">No session selected.</div>';
+          return;
+        }
+
+        const m = s.metrics || {};
+        const zone = m.zone || 'SMART';
+        const sig = Math.max(0, Math.min(100, Math.round(m.signalRatioPercent ?? 100)));
+        const wastePct = Math.max(0, Math.min(100, Math.round(m.wastePercent ?? 0)));
+        const activeCtx = Math.max(1, Number(s.currentContextTokens) || 1);
+        const dupTok = Number(m.duplicateReadTokens) || 0;
+        const bloatTok = Number(m.oversizedToolTokens) || 0;
+        const staleTok = Number(m.staleCompactionTokens) || 0;
+        const dupBar = Math.min(100, Math.round((dupTok / activeCtx) * 100));
+        const bloatBar = Math.min(100, Math.round((bloatTok / activeCtx) * 100));
+        const staleBar = Math.min(100, Math.round((staleTok / activeCtx) * 100));
+        const turns = s.turns || {};
+
+        idLabel.textContent = s.shortId || String(s.id).slice(0, 8);
+
+        // Duplicate Reads Table
+        const dupItems = Array.isArray(s.duplicateReads) ? s.duplicateReads : [];
+        const dupHtml = dupItems.length > 0
+          ? '<table><thead><tr><th>File</th><th>Reads</th><th>Waste</th></tr></thead><tbody>' +
+            dupItems.slice(0, 8).map((d) =>
+              '<tr>' +
+                '<td><div class="mono">' + escapeHtml(d.basename || d.file || 'file') + '</div>' +
+                (d.path ? '<div class="dim mono" title="' + escapeHtml(d.path) + '">' + escapeHtml(d.path) + '</div>' : '') + '</td>' +
+                '<td class="mono">' + escapeHtml(d.reads) + 'x</td>' +
+                '<td class="mono" style="color:var(--rot)">' + escapeHtml(formatTokens(d.wastedTokens)) + '</td>' +
+              '</tr>'
+            ).join('') +
+            '</tbody></table>'
+          : '<div class="dim">No redundant overlapping file reads detected.</div>';
+
+        // Top Bloating Steps
+        const steps = Array.isArray(s.topBloatingSteps) ? s.topBloatingSteps : [];
+        const stepsHtml = steps.length > 0
+          ? '<div class="step-list">' + steps.slice(0, 6).map((st) =>
+              '<div class="step-item">' +
+                '<span class="mono dim">#' + escapeHtml(st.step) + '</span>' +
+                '<span class="step-label" title="' + escapeHtml(st.label || '') + '">' + escapeHtml(st.label || 'Tool step') + '</span>' +
+                '<span class="step-delta">+' + escapeHtml(formatTokens(st.deltaTokens)) + ' <span class="dim">(' + escapeHtml(st.percentOfContext) + '%)</span></span>' +
+              '</div>'
+            ).join('') + '</div>'
+          : '<div class="dim">No single tool step added &ge; 500 tokens.</div>';
+
+        // Subagents Rollup (when present)
+        const sub = s.subagents || {};
+        const subCount = Number(sub.count) || 0;
+        const subHtml = subCount > 0
+          ? '<div class="section">' +
+              '<div class="section-head"><span>Subagent Token Rollup</span><span class="mono">' + subCount + ' spawned</span></div>' +
+              '<div class="stat-grid">' +
+                '<div class="stat-box"><div class="stat-box-label">Subagent Peak</div><div class="stat-box-val">' + escapeHtml(formatTokens(sub.totalPeakTokens)) + '</div></div>' +
+                '<div class="stat-box"><div class="stat-box-label">Subagent Output</div><div class="stat-box-val">' + escapeHtml(formatTokens(sub.totalOutputTokens)) + '</div></div>' +
+                '<div class="stat-box"><div class="stat-box-label">Combined Family</div><div class="stat-box-val">' + escapeHtml(formatTokens(sub.combinedContextTokens)) + '</div></div>' +
+              '</div>' +
+              (Array.isArray(sub.items) && sub.items.length > 0
+                ? '<div class="step-list">' + sub.items.slice(0, 5).map((item) =>
+                    '<div class="step-item">' +
+                      '<span class="mono dim">' + escapeHtml(item.shortId || String(item.id || '').slice(0, 8)) + '</span>' +
+                      '<span class="step-label">' + escapeHtml(item.title || item.model || 'Subagent') + '</span>' +
+                      '<span class="mono muted">' + escapeHtml(formatTokens(item.peakContextTokens || item.currentContextTokens || 0)) + '</span>' +
+                    '</div>'
+                  ).join('') + '</div>'
+                : '') +
+            '</div>'
+          : '';
+
+        // Compaction Plan Card
+        const plan = state.compactPlan || buildFallbackPlan(s);
+        const modes = ['auto', 'low', 'medium', 'high'];
+        const preserved = (plan && Array.isArray(plan.preservedBasenames) && plan.preservedBasenames.length > 0)
+          ? plan.preservedBasenames
+          : (plan && Array.isArray(plan.touchedFilesToPreserve) ? plan.touchedFilesToPreserve.slice(-6) : []);
+
+        const compactHtml =
+          '<div class="section">' +
+            '<div class="section-head">' +
+              '<span>Compaction Plan</span>' +
+              '<span class="mono">' + (state.compactLoading ? 'Loading…' : escapeHtml((plan?.effectiveSeverity || 'low').toUpperCase())) + '</span>' +
+            '</div>' +
+            '<div class="card-row" style="flex-wrap:wrap">' +
+              '<div class="mode-bar" id="modeBar">' +
+                modes.map((md) =>
+                  '<button type="button" class="mode-btn' + (state.compactMode === md ? ' active' : '') + '" data-mode="' + md + '">' + md + '</button>'
+                ).join('') +
+              '</div>' +
+              '<button type="button" class="btn btn-primary" id="copyCompactBtn">Copy /compact Command</button>' +
+            '</div>' +
+            (plan?.summary ? '<div class="muted" style="font-size:12px">' + escapeHtml(plan.summary) + '</div>' : '') +
+            '<div class="cmd-box" id="compactCmdBox">' + escapeHtml(plan?.compactCommand || '/compact') + '</div>' +
+            (preserved.length > 0
+              ? '<div><div class="dim" style="margin-bottom:4px">Preserved files:</div><div class="file-chips">' +
+                  preserved.slice(0, 8).map((f) => '<span class="file-chip">' + escapeHtml(f) + '</span>').join('') +
+                '</div></div>'
+              : '') +
+            (plan?.subagentOffloadAdvice
+              ? '<div class="dim"><strong>Offload tip:</strong> ' + escapeHtml(plan.subagentOffloadAdvice) + '</div>'
+              : '') +
+          '</div>';
+
+        body.innerHTML =
+          '<div style="display:flex;flex-direction:column;gap:10px">' +
+            '<div class="section">' +
+              '<div class="card-row">' +
+                '<div class="inspector-title">' + escapeHtml(s.title || s.shortId) + '</div>' +
+                '<span class="badge zone-' + escapeHtml(zone) + '">' + escapeHtml(zone) + '</span>' +
+              '</div>' +
+              '<div class="inspector-sub">' +
+                '<span class="agent-tag">' + escapeHtml(agentLabel(s.agent)) + '</span>' +
+                '<span>' + escapeHtml(s.model || 'unknown') + '</span>' +
+                '<span>' + escapeHtml(turns.userTurns ?? 0) + ' turns · ' + escapeHtml(turns.assistantSteps ?? 0) + ' steps · ' + escapeHtml(turns.toolCalls ?? 0) + ' tools · ' + escapeHtml(turns.compactions ?? 0) + ' compactions</span>' +
+              '</div>' +
+              '<div class="stat-grid">' +
+                '<div class="stat-box"><div class="stat-box-label">Signal Ratio</div><div class="stat-box-val" style="color:' + zoneColorVar(zone) + '">' + sig + '%</div></div>' +
+                '<div class="stat-box"><div class="stat-box-label">Context Load</div><div class="stat-box-val">' + escapeHtml(formatTokens(s.currentContextTokens)) + ' / ' + escapeHtml(formatTokens(s.windowBudgetTokens)) + '</div></div>' +
+                '<div class="stat-box"><div class="stat-box-label">KV-Cache Hit</div><div class="stat-box-val">' + Math.round(m.kvCacheHitPercent ?? 0) + '%</div></div>' +
+                '<div class="stat-box"><div class="stat-box-label">Total Waste</div><div class="stat-box-val">' + escapeHtml(formatTokens(m.totalWasteTokens)) + ' (' + wastePct + '%)</div></div>' +
+              '</div>' +
+              '<div class="waste-bars">' +
+                '<div class="waste-row"><span class="muted">Duplicate Reads</span><div class="progress-track"><div class="progress-fill fill-CAUTION" style="width:' + dupBar + '%"></div></div><span class="waste-val">' + escapeHtml(formatTokens(dupTok)) + '</span></div>' +
+                '<div class="waste-row"><span class="muted">Tool Output Bloat</span><div class="progress-track"><div class="progress-fill fill-ROT" style="width:' + bloatBar + '%"></div></div><span class="waste-val">' + escapeHtml(formatTokens(bloatTok)) + '</span></div>' +
+                '<div class="waste-row"><span class="muted">Stale Churn</span><div class="progress-track"><div class="progress-fill fill-CRITICAL" style="width:' + staleBar + '%"></div></div><span class="waste-val">' + escapeHtml(formatTokens(staleTok)) + '</span></div>' +
+              '</div>' +
+            '</div>' +
+
+            '<div class="section">' +
+              '<div class="section-head"><span>Duplicate File Reads</span><span class="mono">' + dupItems.length + ' file(s)</span></div>' +
+              dupHtml +
+            '</div>' +
+
+            '<div class="section">' +
+              '<div class="section-head"><span>Top Bloating Steps</span><span class="mono">' + steps.length + ' step(s)</span></div>' +
+              stepsHtml +
+            '</div>' +
+
+            subHtml +
+            compactHtml +
+          '</div>';
+
+        const modeBar = document.getElementById('modeBar');
+        if (modeBar) {
+          modeBar.querySelectorAll('.mode-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              const mode = btn.dataset.mode;
+              if (!mode || state.compactLoading) return;
+              fetchCompactPlan(s.id, mode);
+            });
+          });
+        }
+
+        const copyBtn = document.getElementById('copyCompactBtn');
+        if (copyBtn) {
+          copyBtn.addEventListener('click', () => {
+            copyText(plan?.compactCommand || '', copyBtn);
+          });
+        }
+      }
+
+      function render() {
+        renderHeader();
+        renderSessionList();
+        renderInspector();
+      }
+
+      // --- Wire up Static Controls ---
+      document.getElementById('refreshBtn').addEventListener('click', () => {
+        refreshDashboard(state.activeAgent, state.selectedSessionId, false);
+      });
+
+      document.querySelectorAll('#agentFilters .pill').forEach((pill) => {
+        pill.addEventListener('click', () => {
+          const nextAgent = pill.dataset.agent || 'all';
+          if (nextAgent === state.activeAgent && state.sessions.length > 0) return;
+          state.activeAgent = nextAgent;
+          renderHeader();
+          refreshDashboard(nextAgent, null, false);
+        });
+      });
+
+      // --- Incoming postMessage JSON-RPC Dispatcher (registered BEFORE ui/initialize) ---
+      window.addEventListener('message', (event) => {
+        const msg = event.data;
+        if (!msg || typeof msg !== 'object' || msg.jsonrpc !== '2.0') return;
+
+        // 1. Response to one of our outgoing requests
+        if (Object.prototype.hasOwnProperty.call(msg, 'id') && !msg.method) {
+          const pending = pendingRequests.get(msg.id);
+          if (pending) {
+            clearTimeout(pending.timer);
+            pendingRequests.delete(msg.id);
+            if (msg.error) {
+              pending.reject(new Error(msg.error.message || 'JSON-RPC error'));
+            } else {
+              pending.resolve(msg.result);
+            }
+          }
+          return;
+        }
+
+        // 2. Incoming request from host (ping / ui/resource-teardown)
+        if (Object.prototype.hasOwnProperty.call(msg, 'id') && typeof msg.method === 'string') {
+          if (msg.method === 'ping' || msg.method === 'ui/resource-teardown') {
+            postToHost({ jsonrpc: '2.0', id: msg.id, result: {} });
+          } else {
+            postToHost({
+              jsonrpc: '2.0',
+              id: msg.id,
+              error: { code: -32601, message: 'Method not found: ' + msg.method },
+            });
+          }
+          return;
+        }
+
+        // 3. Incoming notifications from host
+        const method = msg.method;
+        const params = msg.params || {};
+
+        if (method === 'ui/notifications/host-context-changed') {
+          applyHostContext(params);
+        } else if (method === 'ui/notifications/tool-input') {
+          if (params.arguments && params.arguments.agent) {
+            state.activeAgent = normalizeFilterKey(params.arguments.agent);
+            renderHeader();
+          }
+          setStatus('Loading Rotscope telemetry…');
+        } else if (method === 'ui/notifications/tool-result') {
+          const payload = parseToolResultPayload(params);
+          if (payload) {
+            hydrateFromDashboardPayload(payload);
+            setStatus('Live · ' + state.sessions.length + ' session(s) scanned');
+          }
+        }
+      });
+
+      // --- Auto-Resize Reporting for Inline Mode ---
+      function setupAutoResize() {
+        if (typeof ResizeObserver === 'undefined') return;
+        let lastW = 0;
+        let lastH = 0;
+        let scheduled = false;
+        const report = () => {
+          if (scheduled) return;
+          scheduled = true;
+          requestAnimationFrame(() => {
+            scheduled = false;
+            const w = Math.ceil(window.innerWidth);
+            const h = Math.ceil(document.documentElement.scrollHeight);
+            if (w !== lastW || h !== lastH) {
+              lastW = w;
+              lastH = h;
+              sendNotification('ui/notifications/size-changed', { width: w, height: h });
+            }
+          });
+        };
+        const ro = new ResizeObserver(report);
+        ro.observe(document.documentElement);
+        if (document.body) ro.observe(document.body);
+        report();
+      }
+
+      // --- Handshake Boot ---
+      async function boot() {
+        try {
+          const initRes = await sendRequest('ui/initialize', {
+            protocolVersion: MCP_APP_PROTOCOL_VERSION,
+            appInfo: APP_INFO,
+            appCapabilities: {},
+          });
+          if (initRes && initRes.hostContext) {
+            applyHostContext(initRes.hostContext);
+          }
+          sendNotification('ui/notifications/initialized', {});
+          state.connected = true;
+          setupAutoResize();
+          setStatus('Connected to Rotscope MCP server');
+
+          // If host opened the view without pushing a tool-result notification, fetch live snapshot
+          setTimeout(() => {
+            if (!state.receivedInitialResult && state.connected) {
+              refreshDashboard(state.activeAgent, null, false);
+            }
+          }, 450);
+        } catch (err) {
+          setStatus('Standalone preview mode (no MCP App host detected)');
+          document.getElementById('sessionList').innerHTML =
+            '<div class="empty-state">Open via <code>open_rotscope_dashboard</code> in an MCP-App-compatible IDE (Antigravity, Claude Desktop, etc.) to inspect live sessions.</div>';
+        }
+      }
+
+      boot();
+    })();
+  </script>
+</body>
+</html>

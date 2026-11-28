@@ -26,15 +26,19 @@ Call `check_context_health` (or `npx rotscope statusline --json` if MCP tools ar
 
 ## MCP Tool Workflow
 
-### 1. Audit Active Session (`check_context_health`)
+### 1. Open Interactive Dashboard (`open_rotscope_dashboard`)
+- Call `open_rotscope_dashboard` (`{}` or `{ "agent": "all" | "claude" | "codex" | "gemini" | "antigravity", "sessionId": "<prefix>" }`) when the user asks to open or visualize the Context Rot dashboard in the side pane (Antigravity / MCP-App-compatible IDEs).
+- The dashboard hydrates immediately with fleet Signal Ratio %, session cards, duplicate file reads, top bloating steps, subagent token rollups, and a live `auto`/`low`/`medium`/`high` `/compact` command builder.
+
+### 2. Audit Active Session (`check_context_health`)
 - Call `check_context_health` with `{}` to inspect the latest active transcript (or pass `{ "sessionId": "<prefix>", "agent": "claude" | "codex" | "gemini" | "antigravity" }`).
 - Report the **Zone**, **Signal Ratio %**, **Context Load**, **KV-Cache Hit %**, and any **Duplicate File Reads** or **Top Bloating Steps** concisely in 3–5 lines.
 
-### 2. Generate Lossless Compaction Plan (`get_compact_plan`)
+### 3. Generate Lossless Compaction Plan (`get_compact_plan`)
 - When a session enters `CAUTION`, `ROT`, or `CRITICAL`—or when the user asks for a `/compact` or handoff prompt—call `get_compact_plan` with `{ "mode": "auto" }` (or `"low"`, `"medium"`, `"high"`).
 - Present the returned `/compact ...` command in a copyable block so the user can run it without losing touched file paths, architectural invariants, or remaining checklist items.
 
-### 3. Compare Recent Sessions (`list_recent_sessions`)
+### 4. Compare Recent Sessions (`list_recent_sessions`)
 - Call `list_recent_sessions` (`{ "limit": 10 }`) when auditing token hygiene across multiple recent tasks or agents (`claude-code`, `codex`, `gemini-cli`, `antigravity`).
 
 ## In-Flight Habits to Prevent Context Rot

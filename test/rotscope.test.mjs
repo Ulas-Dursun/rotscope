@@ -343,8 +343,9 @@ test('MCP stdio server E2E (NDJSON): initialize, tools/list, tools/call (all 3 t
     assert.equal(initRes.id, 1);
     assert.equal(initRes.result.protocolVersion, '2025-03-26');
     assert.equal(initRes.result.serverInfo.name, 'rotscope');
-    assert.equal(initRes.result.serverInfo.version, '0.2.0');
+    assert.equal(initRes.result.serverInfo.version, '0.3.0');
     assert.ok(initRes.result.capabilities.tools);
+    assert.ok(initRes.result.capabilities.resources);
 
     assert.deepEqual(responses[1], { jsonrpc: '2.0', id: 2, result: {} });
 
@@ -352,12 +353,13 @@ test('MCP stdio server E2E (NDJSON): initialize, tools/list, tools/call (all 3 t
     assert.equal(toolsRes.id, 3);
     const toolNames = toolsRes.result.tools.map((t) => t.name);
     assert.deepEqual(toolNames, [
+      'open_rotscope_dashboard',
       'check_context_health',
       'list_recent_sessions',
       'get_compact_plan',
     ]);
 
-    // 2. Call all 3 MCP tools
+    // 2. Call all 3 core MCP tools
     sendLine({
       jsonrpc: '2.0',
       id: 4,
@@ -384,19 +386,22 @@ test('MCP stdio server E2E (NDJSON): initialize, tools/list, tools/call (all 3 t
     assert.match(healthText, /client\.ts/);
     assert.match(healthText, /Run full verbose integration suite/);
     assert.match(healthText, /91%/);
+    assert.equal(responses[3].result.structuredContent.shortId, 'cc41f900');
 
     const listText = responses[4].result.content[0].text;
     assert.match(listText, /Recent Agent Sessions \(3 scanned/);
     assert.match(listText, /gm83c210/);
+    assert.equal(responses[4].result.structuredContent.sessions.length, 3);
 
     const compactText = responses[5].result.content[0].text;
     assert.match(compactText, /`high` → \*\*HIGH\*\*/);
     assert.match(compactText, /\/compact Aggressively prune all past command logs/);
     assert.match(compactText, /client\.ts/);
     assert.match(compactText, /Subagent Offload/);
+    assert.equal(responses[5].result.structuredContent.effectiveSeverity, 'high');
 
     // 3. Error handling: unknown method (-32601), invalid params (-32602), missing sessionId (isError), parse error (-32700), then healthy ping
-    sendLine({ jsonrpc: '2.0', id: 7, method: 'resources/list' });
+    sendLine({ jsonrpc: '2.0', id: 7, method: 'prompts/get' });
     sendLine({
       jsonrpc: '2.0',
       id: 8,
@@ -517,7 +522,139 @@ test('MCP stdio server E2E (Content-Length LSP framing): handles chunked headers
   }
 });
 
-test('v0.2.0 zero-dependency packaging, plugin manifests, and SKILL.md metadata are valid', () => {
+test('MCP Apps E2E: resources/list, resources/read (ui://rotscope/dashboard.html), and open_rotscope_dashboard', async () => {
+  const { child, getStderr } = spawnMcpFixtureServer();
+
+  const responses = [];
+  let lineBuf = '';
+  let notifyWaiters = () => {};
+
+  child.stdout.on('data', (chunk) => {
+    lineBuf += chunk.toString('utf8');
+    let nl = lineBuf.indexOf('\n');
+    while (nl !== -1) {
+      const line = lineBuf.slice(0, nl).trim();
+      lineBuf = lineBuf.slice(nl + 1);
+      if (line) {
+        responses.push(JSON.parse(line));
+      }
+      nl = lineBuf.indexOf('\n');
+    }
+    notifyWaiters();
+  });
+
+  const waitForCount = (targetCount, timeoutMs = 4000) =>
+    new Promise((resolve, reject) => {
+      if (responses.length >= targetCount) {
+        resolve();
+        return;
+      }
+      const timer = setTimeout(() => {
+        reject(new Error(`Timed out waiting for ${targetCount} MCP App responses (got ${responses.length}). stderr=${getStderr()}`));
+      }, timeoutMs);
+      notifyWaiters = () => {
+        if (responses.length >= targetCount) {
+          clearTimeout(timer);
+          resolve();
+        }
+      };
+    });
+
+  const sendLine = (obj) => {
+    child.stdin.write(`${JSON.stringify(obj)}\n`);
+  };
+
+  try {
+    sendLine({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: {
+        protocolVersion: '2025-06-18',
+        capabilities: {},
+        clientInfo: { name: 'antigravity-sim', version: '2.0.0' },
+      },
+    });
+    sendLine({ jsonrpc: '2.0', id: 2, method: 'resources/list', params: {} });
+    sendLine({
+      jsonrpc: '2.0',
+      id: 3,
+      method: 'resources/read',
+      params: { uri: 'ui://rotscope/dashboard.html' },
+    });
+    sendLine({
+      jsonrpc: '2.0',
+      id: 4,
+      method: 'resources/read',
+      params: { uri: 'ui://rotscope/missing.html' },
+    });
+    sendLine({ jsonrpc: '2.0', id: 5, method: 'tools/list', params: {} });
+    sendLine({
+      jsonrpc: '2.0',
+      id: 6,
+      method: 'tools/call',
+      params: { name: 'open_rotscope_dashboard', arguments: { sessionId: 'cc41f900' } },
+    });
+
+    await waitForCount(6);
+
+    // 1. capabilities.resources advertised
+    assert.deepEqual(responses[0].result.capabilities.resources, {
+      subscribe: false,
+      listChanged: false,
+    });
+
+    // 2. resources/list returns ui://rotscope/dashboard.html with MCP App MIME type
+    const resList = responses[1].result.resources;
+    assert.equal(resList.length, 1);
+    assert.equal(resList[0].uri, 'ui://rotscope/dashboard.html');
+    assert.equal(resList[0].mimeType, 'text/html;profile=mcp-app');
+
+    // 3. resources/read returns self-contained HTML with postMessage JSON-RPC bridge
+    const resRead = responses[2].result.contents;
+    assert.equal(resRead.length, 1);
+    assert.equal(resRead[0].uri, 'ui://rotscope/dashboard.html');
+    assert.equal(resRead[0].mimeType, 'text/html;profile=mcp-app');
+    assert.match(resRead[0].text, /<!DOCTYPE html>/i);
+    assert.match(resRead[0].text, /postMessage/);
+    assert.match(resRead[0].text, /ui\/initialize/);
+    assert.match(resRead[0].text, /ui\/notifications\/initialized/);
+    assert.match(resRead[0].text, /ui\/notifications\/tool-result/);
+    assert.match(resRead[0].text, /tools\/call/);
+    assert.equal(resRead[0]._meta.ui.prefersBorder, false);
+
+    // 4. Unknown resource URI returns -32002
+    assert.equal(responses[3].error.code, -32002);
+
+    // 5. tools/list includes open_rotscope_dashboard with MCP Apps _meta
+    const tools = responses[4].result.tools;
+    const dashTool = tools.find((t) => t.name === 'open_rotscope_dashboard');
+    assert.ok(dashTool, 'open_rotscope_dashboard missing from tools/list');
+    assert.equal(dashTool._meta.ui.resourceUri, 'ui://rotscope/dashboard.html');
+    assert.ok(Array.isArray(dashTool._meta['com.google.antigravity/ui'].entrypoints));
+    assert.ok(dashTool._meta['com.google.antigravity/ui'].entrypoints.some((e) => e.type === 'aux_pane'));
+
+    const healthTool = tools.find((t) => t.name === 'check_context_health');
+    assert.equal(healthTool._meta.ui.resourceUri, 'ui://rotscope/dashboard.html');
+
+    // 6. tools/call on open_rotscope_dashboard returns Markdown + structured fleet/session/compactPlan data
+    const dashRes = responses[5].result;
+    assert.match(dashRes.content[0].text, /Rotscope Context Rot Dashboard \(4 scanned/);
+    const sc = dashRes.structuredContent;
+    assert.equal(sc.version, '0.3.0');
+    assert.equal(sc.fleet.sessionCount, 4);
+    assert.equal(sc.sessions.length, 4);
+    assert.equal(sc.selectedSession.shortId, 'cc41f900');
+    assert.equal(sc.selectedSession.metrics.zone, ZONES.ROT);
+    assert.ok(sc.compactPlan.compactCommand.startsWith('/compact '));
+    assert.equal(getStderr(), '');
+  } finally {
+    child.stdin.end();
+    await new Promise((resolve) => child.once('close', resolve));
+  }
+});
+
+test('v0.3.0 zero-dependency packaging, plugin manifests, MCP App UI asset, and SKILL.md metadata are valid', () => {
   const repoRoot = path.resolve(__dirname, '..');
   const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'));
   const agyPlugin = JSON.parse(fs.readFileSync(path.join(repoRoot, 'plugin.json'), 'utf8'));
@@ -525,13 +662,15 @@ test('v0.2.0 zero-dependency packaging, plugin manifests, and SKILL.md metadata 
   const claudePlugin = JSON.parse(fs.readFileSync(path.join(repoRoot, '.claude-plugin', 'plugin.json'), 'utf8'));
   const claudeMcp = JSON.parse(fs.readFileSync(path.join(repoRoot, '.mcp.json'), 'utf8'));
   const skillMd = fs.readFileSync(path.join(repoRoot, 'skills', 'rotscope', 'SKILL.md'), 'utf8');
+  const uiHtmlPath = path.join(repoRoot, 'src', 'mcp', 'ui', 'dashboard.html');
 
-  assert.equal(VERSION, '0.2.0');
-  assert.equal(pkg.version, '0.2.0');
+  assert.equal(VERSION, '0.3.0');
+  assert.equal(pkg.version, '0.3.0');
   assert.equal(pkg.dependencies, undefined);
   assert.equal(pkg.devDependencies, undefined);
+  assert.ok(fs.existsSync(uiHtmlPath), 'src/mcp/ui/dashboard.html must exist');
 
-  for (const kw of ['mcp', 'cursor', 'windsurf', 'vibe-coding']) {
+  for (const kw of ['mcp', 'mcp-apps', 'cursor', 'windsurf', 'vibe-coding']) {
     assert.ok(pkg.keywords.includes(kw), `Missing keyword: ${kw}`);
   }
   for (const entry of ['src', 'skills', 'plugin.json', 'mcp_config.json']) {
@@ -539,20 +678,21 @@ test('v0.2.0 zero-dependency packaging, plugin manifests, and SKILL.md metadata 
   }
 
   assert.equal(agyPlugin.name, 'rotscope');
-  assert.equal(agyPlugin.version, '0.2.0');
+  assert.equal(agyPlugin.version, '0.3.0');
   assert.deepEqual(agyMcp.mcpServers.rotscope, {
     command: 'npx',
     args: ['-y', 'rotscope', 'mcp'],
   });
 
   assert.equal(claudePlugin.name, 'rotscope');
-  assert.equal(claudePlugin.version, '0.2.0');
+  assert.equal(claudePlugin.version, '0.3.0');
   assert.deepEqual(claudeMcp.mcpServers.rotscope, {
     command: 'npx',
     args: ['-y', 'rotscope', 'mcp'],
   });
 
   assert.match(skillMd, /^---\r?\nname:\s*rotscope\r?\ndescription:/);
+  assert.match(skillMd, /open_rotscope_dashboard/);
   assert.match(skillMd, /check_context_health/);
   assert.match(skillMd, /get_compact_plan/);
 });
