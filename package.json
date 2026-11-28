@@ -19,7 +19,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "test": "node --test test",
+    "test": "node --test test/rotscope.test.mjs",
     "start": "node ./bin/rotscope.mjs"
   },
   "engines": {
