@@ -157,6 +157,7 @@ export function parseClaudeSessionRaw(filePath, options = {}) {
   let detectedSessionId = '';
   let agentId = '';
   let title = '';
+  let explicitWindowBudget = 0;
   let userTurns = 0;
   let sawMainThreadEvent = false;
   let sawSidechainEvent = false;
@@ -191,6 +192,18 @@ export function parseClaudeSessionRaw(filePath, options = {}) {
     }
     if (typeof obj.timestamp === 'string') {
       lastTimestamp = obj.timestamp;
+    }
+    const candidateBudget = Number(
+      obj.contextWindow ??
+      obj.context_window ??
+      obj.context_window_size ??
+      obj.model_context_window ??
+      obj.message?.context_window ??
+      obj.compactMetadata?.contextWindow ??
+      0,
+    );
+    if (Number.isFinite(candidateBudget) && candidateBudget >= 1_000) {
+      explicitWindowBudget = Math.round(candidateBudget);
     }
 
     const isSidechain = Boolean(obj.isSidechain) || inSubagentsFolder;
@@ -617,6 +630,7 @@ export function parseClaudeSessionRaw(filePath, options = {}) {
     agent: AGENTS.CLAUDE_CODE,
     title: title || resolvedId.slice(0, 8),
     model: model || 'claude-code',
+    windowBudgetTokens: explicitWindowBudget > 0 ? explicitWindowBudget : undefined,
     sourcePath: filePath,
     updatedAt: lastTimestamp || stat.mtime.toISOString(),
     mtimeMs: stat.mtimeMs,
@@ -652,6 +666,9 @@ export function parseClaudeSessionRaw(filePath, options = {}) {
  */
 export function parseClaudeSession(filePath, options = {}) {
   const raw = parseClaudeSessionRaw(filePath, options);
+  if (options.windowBudgetTokens) {
+    raw.budgetOverrideTokens = options.windowBudgetTokens;
+  }
   return computeSessionMetrics(raw);
 }
 
@@ -711,11 +728,17 @@ export function discoverClaudeSessions(options = {}) {
     if (childSubs.length > 0) {
       raw.subagents = [...raw.subagents, ...childSubs];
     }
+    if (options.windowBudgetTokens) {
+      raw.budgetOverrideTokens = options.windowBudgetTokens;
+    }
     summaries.push(computeSessionMetrics(raw));
   }
 
   if (options.includeSubagents) {
     for (const subRaw of standaloneSubagents) {
+      if (options.windowBudgetTokens) {
+        subRaw.budgetOverrideTokens = options.windowBudgetTokens;
+      }
       summaries.push(computeSessionMetrics(subRaw));
     }
   }

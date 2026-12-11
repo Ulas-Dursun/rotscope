@@ -4,6 +4,7 @@ import {
   ZONES,
   ZONE_THRESHOLDS,
   createSessionSummary,
+  parseWindowBudget,
   resolveWindowBudget,
 } from './model.mjs';
 import { detectDuplicateReads } from './duplicates.mjs';
@@ -83,9 +84,14 @@ export function apportionTokens(total, weights) {
 export function computeSessionMetrics(raw = {}) {
   const agent = raw.agent || AGENTS.CLAUDE_CODE;
   const model = raw.model || 'unknown';
-  const windowBudgetTokens = Number(raw.windowBudgetTokens) > 0
-    ? Number(raw.windowBudgetTokens)
-    : resolveWindowBudget(model, agent);
+  const explicitOverride = parseWindowBudget(raw.budgetOverrideTokens);
+  const envOverride = parseWindowBudget(process.env.ROTSCOPE_WINDOW_BUDGET);
+  const transcriptBudget = parseWindowBudget(raw.windowBudgetTokens);
+  const windowBudgetTokens =
+    explicitOverride ||
+    envOverride ||
+    transcriptBudget ||
+    resolveWindowBudget(model, agent, { ignoreEnv: true });
 
   const currentContextTokens = Math.max(0, Math.round(Number(raw.currentContextTokens) || 0));
   const peakContextTokens = Math.max(currentContextTokens, Math.round(Number(raw.peakContextTokens) || 0));

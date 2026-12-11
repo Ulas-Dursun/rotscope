@@ -150,6 +150,7 @@ export function parseAntigravitySession(transcriptPath, options = {}) {
   let title = '';
   let subagentFallbackTitle = '';
   let model = '';
+  let explicitWindowBudget = 0;
   let lastTimestamp = null;
 
   let currentContextTokens = 0;
@@ -272,6 +273,16 @@ export function parseAntigravitySession(transcriptPath, options = {}) {
       assistantSteps += 1;
       stepsSinceCompaction += 1;
       if (obj.model) model = obj.model;
+      const candidateBudget = Number(
+        obj.context_window ??
+        obj.model_context_window ??
+        obj.contextWindow ??
+        obj.max_context_tokens ??
+        0,
+      );
+      if (Number.isFinite(candidateBudget) && candidateBudget >= 1_000) {
+        explicitWindowBudget = Math.round(candidateBudget);
+      }
       if (typeof obj.created_at === 'string') lastTimestamp = obj.created_at;
 
       const inp = Math.max(0, Number(obj.input_tokens) || 0);
@@ -466,6 +477,8 @@ export function parseAntigravitySession(transcriptPath, options = {}) {
     agent: AGENTS.ANTIGRAVITY,
     title: title || subagentFallbackTitle || sessionId.slice(0, 8),
     model: model || 'gemini',
+    windowBudgetTokens: explicitWindowBudget > 0 ? explicitWindowBudget : undefined,
+    budgetOverrideTokens: options.windowBudgetTokens || undefined,
     sourcePath: transcriptPath,
     updatedAt: lastTimestamp || stat.mtime.toISOString(),
     isSubagent,
@@ -541,6 +554,7 @@ export function discoverAntigravitySessions(options = {}) {
         id: item.id,
         brainDir,
         resolveSubagents: true,
+        windowBudgetTokens: options.windowBudgetTokens,
       });
       if (summary.turns.userTurns === 0 && summary.turns.assistantSteps === 0) continue;
       if (!includeSubagents && summary.isSubagent) continue;

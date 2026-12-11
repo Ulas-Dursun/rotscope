@@ -208,6 +208,13 @@ export function parseGeminiCliSessionRaw(filePath) {
 
   let title = '';
   let model = typeof doc.model === 'string' && doc.model.trim() ? doc.model.trim() : '';
+  const explicitWindowBudget = Number(
+    doc.contextWindow ??
+    doc.modelContextWindow ??
+    doc.context_window ??
+    doc.maxInputTokens ??
+    0,
+  );
   let lastTimestamp = typeof doc.lastUpdated === 'string' ? doc.lastUpdated : (doc.startTime || null);
 
   let currentContextTokens = 0;
@@ -467,6 +474,9 @@ export function parseGeminiCliSessionRaw(filePath) {
     agent: AGENTS.GEMINI_CLI,
     title: title || sessionId.slice(0, 8),
     model: model || 'gemini-2.5-pro',
+    windowBudgetTokens: Number.isFinite(explicitWindowBudget) && explicitWindowBudget >= 1_000
+      ? Math.round(explicitWindowBudget)
+      : undefined,
     sourcePath: filePath,
     updatedAt: lastTimestamp || stat.mtime.toISOString(),
     mtimeMs: stat.mtimeMs,
@@ -499,8 +509,11 @@ export function parseGeminiCliSessionRaw(filePath) {
  *
  * @param {string} filePath
  */
-export function parseGeminiCliSession(filePath) {
+export function parseGeminiCliSession(filePath, options = {}) {
   const raw = parseGeminiCliSessionRaw(filePath);
+  if (options.windowBudgetTokens) {
+    raw.budgetOverrideTokens = options.windowBudgetTokens;
+  }
   return computeSessionMetrics(raw);
 }
 
@@ -534,7 +547,12 @@ export function discoverGeminiCliSessions(options = {}) {
     }
   }
 
-  const summaries = Array.from(byId.values()).map((raw) => computeSessionMetrics(raw));
+  const summaries = Array.from(byId.values()).map((raw) => {
+    if (options.windowBudgetTokens) {
+      raw.budgetOverrideTokens = options.windowBudgetTokens;
+    }
+    return computeSessionMetrics(raw);
+  });
   summaries.sort((a, b) => {
     const ta = a.updatedAt ? new Date(a.updatedAt).getTime() : 0;
     const tb = b.updatedAt ? new Date(b.updatedAt).getTime() : 0;

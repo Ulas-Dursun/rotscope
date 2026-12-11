@@ -5,7 +5,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-import { AGENTS, VERSION, ZONES, resolveWindowBudget } from '../src/core/model.mjs';
+import { AGENTS, VERSION, ZONES, parseWindowBudget, resolveWindowBudget } from '../src/core/model.mjs';
 import { detectDuplicateReads, normalizeFilePath } from '../src/core/duplicates.mjs';
 import { classifyZone, computeSessionMetrics, summarizeFleet } from '../src/core/metrics.mjs';
 import { buildSessionAdvice } from '../src/core/advisor.mjs';
@@ -343,7 +343,7 @@ test('MCP stdio server E2E (NDJSON): initialize, tools/list, tools/call (all 3 t
     assert.equal(initRes.id, 1);
     assert.equal(initRes.result.protocolVersion, '2025-03-26');
     assert.equal(initRes.result.serverInfo.name, 'rotscope');
-    assert.equal(initRes.result.serverInfo.version, '0.3.0');
+    assert.equal(initRes.result.serverInfo.version, '0.3.1');
     assert.ok(initRes.result.capabilities.tools);
     assert.ok(initRes.result.capabilities.resources);
 
@@ -641,7 +641,7 @@ test('MCP Apps E2E: resources/list, resources/read (ui://rotscope/dashboard.html
     const dashRes = responses[5].result;
     assert.match(dashRes.content[0].text, /Rotscope Context Rot Dashboard \(4 scanned/);
     const sc = dashRes.structuredContent;
-    assert.equal(sc.version, '0.3.0');
+    assert.equal(sc.version, '0.3.1');
     assert.equal(sc.fleet.sessionCount, 4);
     assert.equal(sc.sessions.length, 4);
     assert.equal(sc.selectedSession.shortId, 'cc41f900');
@@ -654,7 +654,7 @@ test('MCP Apps E2E: resources/list, resources/read (ui://rotscope/dashboard.html
   }
 });
 
-test('v0.3.0 zero-dependency packaging, plugin manifests, MCP App UI asset, and SKILL.md metadata are valid', () => {
+test('v0.3.1 zero-dependency packaging, plugin manifests, MCP App UI asset, and SKILL.md metadata are valid', () => {
   const repoRoot = path.resolve(__dirname, '..');
   const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'));
   const agyPlugin = JSON.parse(fs.readFileSync(path.join(repoRoot, 'plugin.json'), 'utf8'));
@@ -664,8 +664,8 @@ test('v0.3.0 zero-dependency packaging, plugin manifests, MCP App UI asset, and 
   const skillMd = fs.readFileSync(path.join(repoRoot, 'skills', 'rotscope', 'SKILL.md'), 'utf8');
   const uiHtmlPath = path.join(repoRoot, 'src', 'mcp', 'ui', 'dashboard.html');
 
-  assert.equal(VERSION, '0.3.0');
-  assert.equal(pkg.version, '0.3.0');
+  assert.equal(VERSION, '0.3.1');
+  assert.equal(pkg.version, '0.3.1');
   assert.equal(pkg.dependencies, undefined);
   assert.equal(pkg.devDependencies, undefined);
   assert.ok(fs.existsSync(uiHtmlPath), 'src/mcp/ui/dashboard.html must exist');
@@ -678,14 +678,14 @@ test('v0.3.0 zero-dependency packaging, plugin manifests, MCP App UI asset, and 
   }
 
   assert.equal(agyPlugin.name, 'rotscope');
-  assert.equal(agyPlugin.version, '0.3.0');
+  assert.equal(agyPlugin.version, '0.3.1');
   assert.deepEqual(agyMcp.mcpServers.rotscope, {
     command: 'npx',
     args: ['-y', 'rotscope', 'mcp'],
   });
 
   assert.equal(claudePlugin.name, 'rotscope');
-  assert.equal(claudePlugin.version, '0.3.0');
+  assert.equal(claudePlugin.version, '0.3.1');
   assert.deepEqual(claudeMcp.mcpServers.rotscope, {
     command: 'npx',
     args: ['-y', 'rotscope', 'mcp'],
@@ -695,4 +695,87 @@ test('v0.3.0 zero-dependency packaging, plugin manifests, MCP App UI asset, and 
   assert.match(skillMd, /open_rotscope_dashboard/);
   assert.match(skillMd, /check_context_health/);
   assert.match(skillMd, /get_compact_plan/);
+  assert.ok(
+    fs.existsSync(path.join(repoRoot, '.github', 'workflows', 'release.yml')),
+    '.github/workflows/release.yml must exist',
+  );
+});
+
+test('parseWindowBudget and resolveWindowBudget accurately handle 128K/200K/1M/2M suffixes and overrides', () => {
+  assert.equal(parseWindowBudget('200k'), 200_000);
+  assert.equal(parseWindowBudget('1M'), 1_000_000);
+  assert.equal(parseWindowBudget('1.5m'), 1_500_000);
+  assert.equal(parseWindowBudget('1_000_000'), 1_000_000);
+  assert.equal(parseWindowBudget('500'), null);
+  assert.equal(parseWindowBudget('invalid'), null);
+  assert.equal(parseWindowBudget(''), null);
+
+  assert.equal(resolveWindowBudget('claude-sonnet-4[1m]', AGENTS.CLAUDE_CODE), 1_000_000);
+  assert.equal(resolveWindowBudget('claude-opus-4-6-1m', AGENTS.CLAUDE_CODE), 1_000_000);
+  assert.equal(resolveWindowBudget('gemini-2.5-pro-2m', AGENTS.GEMINI_CLI), 2_000_000);
+  assert.equal(resolveWindowBudget('gpt-4o', AGENTS.CODEX), 128_000);
+  assert.equal(resolveWindowBudget('gpt-4o-mini', AGENTS.CODEX), 128_000);
+  assert.equal(resolveWindowBudget('o4-mini', AGENTS.CODEX), 200_000);
+  assert.equal(
+    resolveWindowBudget('claude-sonnet-4-20250514', AGENTS.CLAUDE_CODE, { budgetOverride: '1m' }),
+    1_000_000,
+  );
+});
+
+test('CLI handles flags before statusline, Claude stdin context_window_size, --budget, and --ascii / TERM=dumb', () => {
+  // 1. Flags before `statusline` still read piped stdin JSON and respect context_window.context_window_size
+  const preFlagStatus = spawnSync(
+    process.execPath,
+    [CLI_BIN, '--no-color', '--ascii', 'statusline'],
+    {
+      input: JSON.stringify({
+        transcript_path: CODEX_FIXTURE,
+        context_window: { context_window_size: 1_000_000 },
+      }),
+      encoding: 'utf8',
+    },
+  );
+  assert.equal(preFlagStatus.status, 0);
+  assert.equal(
+    preFlagStatus.stdout.trim(),
+    '[OK] SMART 86% sig | 28.4K/1M | 91% cache',
+  );
+  assert.match(preFlagStatus.stdout, /^[\x20-\x7e\r\n]+$/);
+
+  // 2. Explicit --budget overrides default model budget on CLI session JSON
+  const budgetRun = spawnSync(
+    process.execPath,
+    [CLI_BIN, 'session', 'cc41f900', '--dir', FIXTURES_DIR, '--budget', '1m', '--json'],
+    { encoding: 'utf8' },
+  );
+  assert.equal(budgetRun.status, 0);
+  const budgetJson = JSON.parse(budgetRun.stdout);
+  assert.equal(budgetJson.session.windowBudgetTokens, 1_000_000);
+  assert.equal(budgetJson.session.windowUsagePercent, 3.4);
+
+  // 3. Invalid --budget exits with code 1 and clear stderr message
+  const badBudget = spawnSync(
+    process.execPath,
+    [CLI_BIN, '--dir', FIXTURES_DIR, '--budget', 'notabudget'],
+    { encoding: 'utf8' },
+  );
+  assert.equal(badBudget.status, 1);
+  assert.match(badBudget.stderr, /Invalid --budget/);
+
+  // 4. --ascii and TERM=dumb emit pure printable ASCII across overview and session detail
+  const asciiOverview = spawnSync(
+    process.execPath,
+    [CLI_BIN, '--dir', FIXTURES_DIR, '--no-color', '--ascii'],
+    { encoding: 'utf8' },
+  );
+  assert.equal(asciiOverview.status, 0);
+  assert.match(asciiOverview.stdout, /^[\x20-\x7e\r\n]+$/);
+
+  const dumbDetail = spawnSync(
+    process.execPath,
+    [CLI_BIN, 'session', 'cc41f900', '--dir', FIXTURES_DIR],
+    { encoding: 'utf8', env: { ...process.env, TERM: 'dumb' } },
+  );
+  assert.equal(dumbDetail.status, 0);
+  assert.match(dumbDetail.stdout, /^[\x20-\x7e\r\n]+$/);
 });

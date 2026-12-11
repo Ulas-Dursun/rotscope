@@ -1,6 +1,6 @@
 {
   "name": "rotscope",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "See context rot before your agent does. Diagnose token waste, duplicate file reads, tool bloat, and cache efficiency across Claude Code, Codex CLI, Gemini CLI, and Antigravity — with CLI, statusline, MCP server, and interactive MCP App dashboard.",
   "type": "module",
   "bin": {

@@ -90,7 +90,7 @@ In **Google Antigravity** (via the side-pane `+` menu, left sidebar, or chat) an
 ## Example Output
 
 ```text
-rotscope v0.3.0 — See context rot before your agent does.
+rotscope v0.3.1 — See context rot before your agent does.
 Scanned 4 sessions · Avg Signal 64% · 59.3K tokens wasted on duplicate reads & tool bloat
 
 ID        AGENT     ZONE      SIGNAL         CONTEXT               CACHE   WASTE TITLE
@@ -106,7 +106,7 @@ Inspect a session: rotscope session cc41f900
 Deep-dive forensics (`npx rotscope session cc41f900`):
 
 ```text
-rotscope v0.3.0 · Session Forensics
+rotscope v0.3.1 · Session Forensics
 ────────────────────────────────────────────────────────────────────────────────────────
 Title:    Fix intermittent retry timeout in src/http/client.ts and verify tests
 Session:  cc41f900-1111-4000-8000-000000000001 (claude-code · claude-sonnet-4-20250514)
@@ -159,9 +159,12 @@ npx rotscope --agent antigravity --limit 10
 # Deep-dive into a specific session by ID prefix
 npx rotscope session <id-prefix>
 
+# Override context window budget explicitly (supports 200k, 1m, or exact integer)
+npx rotscope --budget 1m --agent claude
+
 # Print live single-line badge for Claude Code statusLine / tmux / prompts
 npx rotscope statusline
-npx rotscope statusline --no-color
+npx rotscope statusline --no-color --ascii
 
 # Start zero-dependency stdio MCP server for Claude Code, Cursor, Windsurf, Codex & Antigravity
 npx rotscope mcp
@@ -180,10 +183,12 @@ npx rotscope --ci --max-waste 35 --dir ./transcripts
 | `-a, --agent <name>` | `all` | Filter by agent: `all`, `claude`, `codex`, `gemini`, or `antigravity` |
 | `-n, --limit <n>` | `15` | Maximum sessions shown in overview |
 | `-d, --dir <path>` | *(auto)* | Scan `.jsonl` and `session-*.json` transcripts in a custom directory |
+| `-b, --budget <tokens>` | *(auto)* | Override context window budget (e.g. `200k`, `1m`, `200000`, or `$ROTSCOPE_WINDOW_BUDGET`) |
 | `--json` | `false` | Output machine-readable JSON |
 | `--ci` | `false` | Exit with code `1` when `wastePercent > maxWaste` |
 | `--max-waste <%>` | `35` | Maximum allowed token waste percentage in `--ci` mode |
 | `--no-color` | `false` | Disable ANSI colors (also respects `NO_COLOR`) |
+| `--ascii` | `false` | Use pure ASCII bars/badges without Unicode or emoji (auto on `TERM=dumb`) |
 
 ## How Signal Ratio Works
 

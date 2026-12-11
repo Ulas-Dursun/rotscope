@@ -803,8 +803,11 @@ export function parseCodexSessionRaw(filePath) {
  *
  * @param {string} filePath
  */
-export function parseCodexSession(filePath) {
+export function parseCodexSession(filePath, options = {}) {
   const raw = parseCodexSessionRaw(filePath);
+  if (options.windowBudgetTokens) {
+    raw.budgetOverrideTokens = options.windowBudgetTokens;
+  }
   return computeSessionMetrics(raw);
 }
 
@@ -838,7 +841,12 @@ export function discoverCodexSessions(options = {}) {
     }
   }
 
-  const summaries = Array.from(byId.values()).map((raw) => computeSessionMetrics(raw));
+  const summaries = Array.from(byId.values()).map((raw) => {
+    if (options.windowBudgetTokens) {
+      raw.budgetOverrideTokens = options.windowBudgetTokens;
+    }
+    return computeSessionMetrics(raw);
+  });
   summaries.sort((a, b) => {
     const ta = a.updatedAt ? new Date(a.updatedAt).getTime() : 0;
     const tb = b.updatedAt ? new Date(b.updatedAt).getTime() : 0;

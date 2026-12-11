@@ -1,0 +1,77 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Run verification and npm pack without publishing'
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Verify tag matches package.json and plugin manifests
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+          AGY_VERSION="$(node -p "require('./plugin.json').version")"
+          CLAUDE_VERSION="$(node -p "require('./.claude-plugin/plugin.json').version")"
+          if [ "$TAG_VERSION" != "$PKG_VERSION" ] || [ "$TAG_VERSION" != "$AGY_VERSION" ] || [ "$TAG_VERSION" != "$CLAUDE_VERSION" ]; then
+            echo "Version mismatch: tag=$TAG_VERSION pkg=$PKG_VERSION plugin.json=$AGY_VERSION claude-plugin=$CLAUDE_VERSION"
+            exit 1
+          fi
+
+      - name: Syntax check & test suite
+        shell: bash
+        run: |
+          for f in bin/*.mjs src/**/*.mjs test/*.mjs; do
+            node --check "$f"
+          done
+          npm test
+
+      - name: Verify npm tarball contents
+        run: npm pack --dry-run
+
+      - name: Publish to npm with provenance
+        if: startsWith(github.ref, 'refs/tags/v') && (github.event_name != 'workflow_dispatch' || !inputs.dry_run)
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        shell: bash
+        run: |
+          if [ -z "${NODE_AUTH_TOKEN:-}" ]; then
+            echo "::notice::NPM_TOKEN secret is not configured; skipping npm publish."
+            exit 0
+          fi
+          npm publish --provenance --access public
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') && (github.event_name != 'workflow_dispatch' || !inputs.dry_run)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" --title "rotscope $GITHUB_REF_NAME" --generate-notes
+          fi

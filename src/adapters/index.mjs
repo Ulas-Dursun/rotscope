@@ -146,13 +146,18 @@ export function classifyTranscriptFile(filePath) {
  * @param {string} filePath
  * @returns {Record<string, any>|null}
  */
-export function parseSingleTranscriptFile(filePath) {
+export function parseSingleTranscriptFile(filePath, options = {}) {
   if (!filePath || !fs.existsSync(filePath)) return null;
   const kind = classifyTranscriptFile(filePath);
-  if (kind === AGENTS.CLAUDE_CODE) return parseClaudeSession(filePath);
-  if (kind === AGENTS.CODEX) return parseCodexSession(filePath);
-  if (kind === AGENTS.GEMINI_CLI) return parseGeminiCliSession(filePath);
-  if (kind === AGENTS.ANTIGRAVITY) return parseAntigravitySession(filePath, { resolveSubagents: true });
+  const parseOpts = options.windowBudgetTokens
+    ? { windowBudgetTokens: options.windowBudgetTokens }
+    : {};
+  if (kind === AGENTS.CLAUDE_CODE) return parseClaudeSession(filePath, parseOpts);
+  if (kind === AGENTS.CODEX) return parseCodexSession(filePath, parseOpts);
+  if (kind === AGENTS.GEMINI_CLI) return parseGeminiCliSession(filePath, parseOpts);
+  if (kind === AGENTS.ANTIGRAVITY) {
+    return parseAntigravitySession(filePath, { resolveSubagents: true, ...parseOpts });
+  }
   return null;
 }
 
@@ -213,7 +218,7 @@ function collectCustomDirFiles(customDir, maxFiles = 2000) {
   return files;
 }
 
-function discoverFromCustomDir(customDir, agentFilter, includeSubagents = false) {
+function discoverFromCustomDir(customDir, agentFilter, includeSubagents = false, windowBudgetTokens = null) {
   const files = collectCustomDirFiles(customDir);
   const claudeMainById = new Map();
   const claudeSubsByParent = new Map();
@@ -229,7 +234,10 @@ function discoverFromCustomDir(customDir, agentFilter, includeSubagents = false)
 
     try {
       if (kind === AGENTS.ANTIGRAVITY) {
-        const summary = parseAntigravitySession(filePath, { resolveSubagents: true });
+        const summary = parseAntigravitySession(filePath, {
+          resolveSubagents: true,
+          windowBudgetTokens,
+        });
         if (summary.turns.userTurns === 0 && summary.turns.assistantSteps === 0) continue;
         if (!includeSubagents && summary.isSubagent) continue;
         antigravitySessions.push(summary);
@@ -281,17 +289,21 @@ function discoverFromCustomDir(customDir, agentFilter, includeSubagents = false)
   for (const raw of claudeMainById.values()) {
     const subs = claudeSubsByParent.get(raw.id) || [];
     if (subs.length > 0) raw.subagents = [...raw.subagents, ...subs];
+    if (windowBudgetTokens) raw.budgetOverrideTokens = windowBudgetTokens;
     results.push(computeSessionMetrics(raw));
   }
   for (const raw of codexById.values()) {
+    if (windowBudgetTokens) raw.budgetOverrideTokens = windowBudgetTokens;
     results.push(computeSessionMetrics(raw));
   }
   for (const raw of geminiById.values()) {
+    if (windowBudgetTokens) raw.budgetOverrideTokens = windowBudgetTokens;
     results.push(computeSessionMetrics(raw));
   }
 
   if (includeSubagents) {
     for (const sub of claudeSubRaw) {
+      if (windowBudgetTokens) sub.budgetOverrideTokens = windowBudgetTokens;
       results.push(computeSessionMetrics(sub));
     }
   }
@@ -319,24 +331,25 @@ export function discoverSessions(options = {}) {
   const agentFilter = normalizeAgentFilter(options.agent || 'all');
   const limit = Number(options.limit) > 0 ? Math.floor(Number(options.limit)) : 15;
   const includeSubagents = Boolean(options.includeSubagents);
+  const windowBudgetTokens = options.windowBudgetTokens || null;
   const perAdapterLimit = Math.max(limit * 2, 40);
 
   if (options.dir) {
-    return discoverFromCustomDir(options.dir, agentFilter, includeSubagents).slice(0, limit);
+    return discoverFromCustomDir(options.dir, agentFilter, includeSubagents, windowBudgetTokens).slice(0, limit);
   }
 
   const combined = [];
   if (agentFilter === 'all' || agentFilter === AGENTS.CLAUDE_CODE) {
-    combined.push(...discoverClaudeSessions({ includeSubagents }));
+    combined.push(...discoverClaudeSessions({ includeSubagents, windowBudgetTokens }));
   }
   if (agentFilter === 'all' || agentFilter === AGENTS.CODEX) {
-    combined.push(...discoverCodexSessions({ limit: perAdapterLimit, includeSubagents }));
+    combined.push(...discoverCodexSessions({ limit: perAdapterLimit, includeSubagents, windowBudgetTokens }));
   }
   if (agentFilter === 'all' || agentFilter === AGENTS.GEMINI_CLI) {
-    combined.push(...discoverGeminiCliSessions({ limit: perAdapterLimit, includeSubagents }));
+    combined.push(...discoverGeminiCliSessions({ limit: perAdapterLimit, includeSubagents, windowBudgetTokens }));
   }
   if (agentFilter === 'all' || agentFilter === AGENTS.ANTIGRAVITY) {
-    combined.push(...discoverAntigravitySessions({ limit: perAdapterLimit, includeSubagents }));
+    combined.push(...discoverAntigravitySessions({ limit: perAdapterLimit, includeSubagents, windowBudgetTokens }));
   }
 
   combined.sort((a, b) => {
@@ -361,9 +374,10 @@ export function findSessionByPrefix(idPrefix, options = {}) {
   }
 
   const agentFilter = normalizeAgentFilter(options.agent || 'all');
+  const windowBudgetTokens = options.windowBudgetTokens || null;
 
   if (options.dir) {
-    const allCustom = discoverFromCustomDir(options.dir, agentFilter, true);
+    const allCustom = discoverFromCustomDir(options.dir, agentFilter, true, windowBudgetTokens);
     return (
       allCustom.find((s) => s.id.toLowerCase() === needle) ||
       allCustom.find((s) => s.id.toLowerCase().startsWith(needle)) ||
@@ -381,7 +395,12 @@ export function findSessionByPrefix(idPrefix, options = {}) {
         if (matched) {
           const tp = path.join(brainDir, matched.name, '.system_generated', 'logs', 'transcript.jsonl');
           if (fs.existsSync(tp)) {
-            return parseAntigravitySession(tp, { id: matched.name, brainDir, resolveSubagents: true });
+            return parseAntigravitySession(tp, {
+              id: matched.name,
+              brainDir,
+              resolveSubagents: true,
+              windowBudgetTokens,
+            });
           }
         }
       } catch {
@@ -394,6 +413,7 @@ export function findSessionByPrefix(idPrefix, options = {}) {
     agent: agentFilter,
     limit: 500,
     includeSubagents: true,
+    windowBudgetTokens,
   });
 
   return (

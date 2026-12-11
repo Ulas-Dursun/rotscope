@@ -2,7 +2,7 @@
  * Core normalized structures, budgets, and thresholds for rotscope.
  */
 
-export const VERSION = '0.3.0';
+export const VERSION = '0.3.1';
 
 export const AGENTS = Object.freeze({
   CLAUDE_CODE: 'claude-code',
@@ -41,14 +41,76 @@ export const DEFAULT_AGENT_BUDGETS = Object.freeze({
 });
 
 /**
+ * Parse a user- or env-supplied token budget such as `200000`, `200k`, `1m`, or `1.5M`.
+ * Returns a positive integer token count, or `null` when empty/invalid.
+ *
+ * @param {unknown} value
+ * @returns {number|null}
+ */
+export function parseWindowBudget(value) {
+  if (value === null || value === undefined || value === '') return null;
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && value >= 1_000 ? Math.round(value) : null;
+  }
+  const raw = String(value).trim().replace(/[_,]/g, '');
+  if (!raw) return null;
+  const match = raw.match(/^(\d+(?:\.\d+)?)([km])?$/i);
+  if (!match) return null;
+  const num = Number(match[1]);
+  if (!Number.isFinite(num) || num <= 0) return null;
+  const unit = (match[2] || '').toLowerCase();
+  const multiplier = unit === 'm' ? 1_000_000 : (unit === 'k' ? 1_000 : 1);
+  const tokens = Math.round(num * multiplier);
+  return tokens >= 1_000 ? tokens : null;
+}
+
+/**
+ * Extract an explicit window suffix embedded in a model identifier
+ * (e.g. `claude-sonnet-4[1m]`, `claude-opus-4-6-1m`, `gpt-4o-128k`, `gemini-2.5-pro-2m`).
+ *
+ * @param {string} normalizedModel
+ * @returns {number|null}
+ */
+function extractEmbeddedModelBudget(normalizedModel) {
+  if (!normalizedModel) return null;
+  const re = /(?:^|[\[\(\s_:\-/])(\d+(?:\.\d+)?)\s*([km])(?:$|[\]\)\s_:\-/])/gi;
+  let match;
+  while ((match = re.exec(normalizedModel)) !== null) {
+    const parsed = parseWindowBudget(`${match[1]}${match[2]}`);
+    if (parsed && parsed >= 8_000 && parsed <= 10_000_000) {
+      return parsed;
+    }
+  }
+  return null;
+}
+
+/**
  * Resolve the effective context window token budget for a model and agent.
+ *
+ * Precedence:
+ * 1. Explicit `options.budgetOverride` (e.g. CLI `--budget`)
+ * 2. `ROTSCOPE_WINDOW_BUDGET` environment variable (unless `options.ignoreEnv`)
+ * 3. Embedded size token in `modelName` (e.g. `[1m]`, `-1m`, `-128k`, `-2m`)
+ * 4. Known model family defaults (`claude` 200K, `gemini`/`gpt-4.1` 1M, `gpt-4o` 128K, `codex`/`gpt-5`/`o1`/`o3`/`o4` 200K)
+ * 5. Agent default budget or 200K fallback
  *
  * @param {string} [modelName='']
  * @param {string} [agent='']
+ * @param {{ budgetOverride?: number|string|null, ignoreEnv?: boolean }} [options={}]
  * @returns {number}
  */
-export function resolveWindowBudget(modelName = '', agent = '') {
+export function resolveWindowBudget(modelName = '', agent = '', options = {}) {
+  const explicitOverride = parseWindowBudget(options?.budgetOverride);
+  if (explicitOverride) return explicitOverride;
+
+  if (!options?.ignoreEnv) {
+    const envOverride = parseWindowBudget(process.env.ROTSCOPE_WINDOW_BUDGET);
+    if (envOverride) return envOverride;
+  }
+
   const m = String(modelName || '').toLowerCase().trim();
+  const embedded = extractEmbeddedModelBudget(m);
+  if (embedded) return embedded;
   if (m.includes('1m')) return 1_000_000;
   if (m.includes('claude') || m.includes('sonnet') || m.includes('opus') || m.includes('haiku')) {
     return 200_000;
@@ -59,9 +121,11 @@ export function resolveWindowBudget(modelName = '', agent = '') {
   if (m.includes('gpt-4.1')) {
     return 1_000_000;
   }
+  if (m.includes('gpt-4o')) {
+    return 128_000;
+  }
   if (
     m.includes('codex') ||
-    m.includes('gpt-4o') ||
     m.includes('gpt-5') ||
     m.includes('gpt-6') ||
     m.includes('o1') ||

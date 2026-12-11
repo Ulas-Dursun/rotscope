@@ -297,21 +297,21 @@ function resolveEffectiveScope(args, defaults) {
     dir = args.dir.trim();
   }
 
-  return { agent, dir };
+  return { agent, dir, windowBudgetTokens: defaults.defaultBudget || null };
 }
 
 function resolveTargetSession(args, defaults) {
-  const { agent, dir } = resolveEffectiveScope(args, defaults);
+  const { agent, dir, windowBudgetTokens } = resolveEffectiveScope(args, defaults);
 
   if (args.sessionId !== undefined) {
     if (typeof args.sessionId !== 'string' || !args.sessionId.trim()) {
       throw new InvalidParamsError('Parameter "sessionId" must be a non-empty string.');
     }
-    const found = findSessionByPrefix(args.sessionId.trim(), { agent, dir });
+    const found = findSessionByPrefix(args.sessionId.trim(), { agent, dir, windowBudgetTokens });
     return { session: found, requestedId: args.sessionId.trim(), agent, dir };
   }
 
-  const latest = discoverSessions({ agent, dir, limit: 1 });
+  const latest = discoverSessions({ agent, dir, limit: 1, windowBudgetTokens });
   return { session: latest[0] || null, requestedId: null, agent, dir };
 }
 
@@ -401,7 +401,7 @@ function buildCompactPlanPayload(session, mode) {
 }
 
 function executeOpenRotscopeDashboard(args, defaults) {
-  const { agent, dir } = resolveEffectiveScope(args, defaults);
+  const { agent, dir, windowBudgetTokens } = resolveEffectiveScope(args, defaults);
 
   let limit = 20;
   if (args.limit !== undefined) {
@@ -420,12 +420,12 @@ function executeOpenRotscopeDashboard(args, defaults) {
     requestedSessionId = args.sessionId.trim();
   }
 
-  const sessions = discoverSessions({ agent, dir, limit });
+  const sessions = discoverSessions({ agent, dir, limit, windowBudgetTokens });
   let selected = null;
   if (requestedSessionId) {
     const prefix = requestedSessionId.toLowerCase();
     selected = sessions.find((s) => s.id.toLowerCase().startsWith(prefix))
-      || findSessionByPrefix(requestedSessionId, { agent, dir });
+      || findSessionByPrefix(requestedSessionId, { agent, dir, windowBudgetTokens });
     if (selected && !sessions.some((s) => s.id === selected.id)) {
       sessions.unshift(selected);
     }
@@ -604,7 +604,7 @@ function executeCheckContextHealth(args, defaults) {
 }
 
 function executeListRecentSessions(args, defaults) {
-  const { agent, dir } = resolveEffectiveScope(args, defaults);
+  const { agent, dir, windowBudgetTokens } = resolveEffectiveScope(args, defaults);
 
   let limit = 10;
   if (args.limit !== undefined) {
@@ -615,7 +615,7 @@ function executeListRecentSessions(args, defaults) {
     limit = Math.min(100, n);
   }
 
-  const sessions = discoverSessions({ agent, dir, limit });
+  const sessions = discoverSessions({ agent, dir, limit, windowBudgetTokens });
   const fleet = summarizeFleet(sessions);
 
   if (sessions.length === 0) {
@@ -1011,6 +1011,7 @@ export function startMcpServer(options = {}) {
   const defaults = {
     defaultAgent: options.defaultAgent || 'all',
     defaultDir: options.defaultDir || null,
+    defaultBudget: options.defaultBudget || null,
   };
 
   let buffer = Buffer.alloc(0);

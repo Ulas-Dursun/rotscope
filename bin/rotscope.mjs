@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { VERSION } from '../src/core/model.mjs';
+import { VERSION, parseWindowBudget } from '../src/core/model.mjs';
 import { summarizeFleet } from '../src/core/metrics.mjs';
 import {
   discoverSessions,
@@ -33,21 +33,61 @@ Options:
   -a, --agent <name>    Filter agent: all | claude | codex | gemini | antigravity (default: all)
   -n, --limit <count>   Max sessions to display in overview (default: 15)
   -d, --dir <path>      Scan transcripts inside a custom directory
+  -b, --budget <tokens> Override context window budget (e.g. 200k, 1m, 1000000; or ROTSCOPE_WINDOW_BUDGET)
       --json            Emit machine-readable JSON output
       --ci              Exit with code 1 when token waste exceeds threshold
       --max-waste <%>   Max allowed waste % in CI mode (default: 35)
       --no-color        Disable ANSI colors (also respects NO_COLOR)
+      --ascii           Use pure ASCII bars/badges without Unicode or emoji (auto on TERM=dumb)
   -h, --help            Show this help message
   -v, --version         Print rotscope version
 
 Examples:
   npx rotscope
   npx rotscope --agent codex --limit 10
+  npx rotscope --budget 1m --agent claude
   npx rotscope session cc41f900
   npx rotscope statusline
+  npx rotscope statusline --no-color --ascii
   npx rotscope mcp
   npx rotscope --ci --max-waste 35 --dir ./transcripts
 `;
+
+const CLI_PARSE_OPTIONS = Object.freeze({
+  agent: { type: 'string', short: 'a', default: 'all' },
+  limit: { type: 'string', short: 'n', default: '15' },
+  dir: { type: 'string', short: 'd' },
+  budget: { type: 'string', short: 'b' },
+  json: { type: 'boolean', default: false },
+  ci: { type: 'boolean', default: false },
+  'max-waste': { type: 'string' },
+  'no-color': { type: 'boolean', default: false },
+  ascii: { type: 'boolean', default: false },
+  help: { type: 'boolean', short: 'h', default: false },
+  version: { type: 'boolean', short: 'v', default: false },
+});
+
+/**
+ * Determine whether a CLI argv list targets the `statusline` subcommand,
+ * regardless of whether flags appear before or after `statusline`.
+ *
+ * @param {string[]} argv
+ * @returns {boolean}
+ */
+export function isStatuslineInvocation(argv = []) {
+  try {
+    const parsed = parseArgs({
+      args: argv,
+      allowPositionals: true,
+      strict: false,
+      options: CLI_PARSE_OPTIONS,
+    });
+    if (parsed.values.help || parsed.values.version) return false;
+    return parsed.positionals[0] === 'statusline';
+  } catch {
+    return argv[0] === 'statusline';
+  }
+}
 
 function buildCiGate(enabled, maxWastePercent, observedWastePercent, offendingSessionId = null) {
   if (!enabled) return null;
@@ -61,16 +101,31 @@ function buildCiGate(enabled, maxWastePercent, observedWastePercent, offendingSe
   };
 }
 
-function resolveStatuslineSession(stdinText, agentFilter, dirOption) {
+function resolveStatuslineSession(stdinText, agentFilter, dirOption, explicitBudget = null) {
+  let effectiveBudget = explicitBudget;
+
   if (stdinText && typeof stdinText === 'string') {
     const trimmed = stdinText.trim();
     if (trimmed.startsWith('{')) {
       try {
         const payload = JSON.parse(trimmed);
+        if (!effectiveBudget) {
+          const stdinBudget = parseWindowBudget(
+            payload?.context_window?.context_window_size ??
+            payload?.contextWindow?.contextWindowSize ??
+            payload?.context_window_size ??
+            payload?.windowBudgetTokens,
+          );
+          if (stdinBudget) {
+            effectiveBudget = stdinBudget;
+          }
+        }
         const transcriptPath = payload?.transcript_path || payload?.transcriptPath;
         if (typeof transcriptPath === 'string' && transcriptPath.trim()) {
           const resolved = path.resolve(transcriptPath.trim());
-          const direct = parseSingleTranscriptFile(resolved);
+          const direct = parseSingleTranscriptFile(resolved, {
+            windowBudgetTokens: effectiveBudget,
+          });
           if (direct) return direct;
         }
         const sessionId = payload?.session_id || payload?.sessionId;
@@ -78,6 +133,7 @@ function resolveStatuslineSession(stdinText, agentFilter, dirOption) {
           const byId = findSessionByPrefix(sessionId.trim(), {
             agent: agentFilter,
             dir: dirOption || null,
+            windowBudgetTokens: effectiveBudget,
           });
           if (byId) return byId;
         }
@@ -91,6 +147,7 @@ function resolveStatuslineSession(stdinText, agentFilter, dirOption) {
     agent: agentFilter,
     dir: dirOption || null,
     limit: 1,
+    windowBudgetTokens: effectiveBudget,
   });
   return latest[0] || null;
 }
@@ -153,17 +210,7 @@ export function runCli(argv = process.argv.slice(2), runtimeOptions = {}) {
       args: argv,
       allowPositionals: true,
       strict: true,
-      options: {
-        agent: { type: 'string', short: 'a', default: 'all' },
-        limit: { type: 'string', short: 'n', default: '15' },
-        dir: { type: 'string', short: 'd' },
-        json: { type: 'boolean', default: false },
-        ci: { type: 'boolean', default: false },
-        'max-waste': { type: 'string' },
-        'no-color': { type: 'boolean', default: false },
-        help: { type: 'boolean', short: 'h', default: false },
-        version: { type: 'boolean', short: 'v', default: false },
-      },
+      options: CLI_PARSE_OPTIONS,
     });
   } catch (err) {
     process.stderr.write(`Error: ${err.message}\n\nRun 'rotscope --help' for usage.\n`);
@@ -204,7 +251,22 @@ export function runCli(argv = process.argv.slice(2), runtimeOptions = {}) {
     return 1;
   }
 
+  let windowBudgetTokens = null;
+  if (values.budget !== undefined) {
+    windowBudgetTokens = parseWindowBudget(values.budget);
+    if (!windowBudgetTokens) {
+      process.stderr.write(
+        `Error: Invalid --budget "${values.budget}". Expected a token count >= 1000 (e.g. 200k, 1m, 200000).\n`,
+      );
+      return 1;
+    }
+  }
+
   const subcommand = positionals[0] || '';
+  const renderOpts = {
+    noColor: values['no-color'],
+    ascii: values.ascii,
+  };
 
   try {
     if (subcommand === 'mcp') {
@@ -213,6 +275,7 @@ export function runCli(argv = process.argv.slice(2), runtimeOptions = {}) {
         stdout: runtimeOptions.stdout || process.stdout,
         defaultAgent: agentFilter,
         defaultDir: values.dir || null,
+        defaultBudget: windowBudgetTokens,
       });
       return 0;
     }
@@ -222,15 +285,16 @@ export function runCli(argv = process.argv.slice(2), runtimeOptions = {}) {
         runtimeOptions.stdinText || '',
         agentFilter,
         values.dir || null,
+        windowBudgetTokens,
       );
       const observedWaste = session?.metrics?.wastePercent ?? 0;
       const ciGate = buildCiGate(ciEnabled, maxWastePercent, observedWaste, session?.id || null);
 
       if (values.json) {
-        const plainBadge = renderStatusline(session, { noColor: true });
+        const plainBadge = renderStatusline(session, { noColor: true, ascii: values.ascii });
         process.stdout.write(`${renderStatuslineJson(session, plainBadge, ciGate)}\n`);
       } else {
-        process.stdout.write(`${renderStatusline(session, { noColor: values['no-color'] })}\n`);
+        process.stdout.write(`${renderStatusline(session, renderOpts)}\n`);
       }
 
       return ciGate && !ciGate.passed ? 1 : 0;
@@ -246,6 +310,7 @@ export function runCli(argv = process.argv.slice(2), runtimeOptions = {}) {
       const session = findSessionByPrefix(idPrefix, {
         agent: agentFilter,
         dir: values.dir || null,
+        windowBudgetTokens,
       });
 
       if (!session) {
@@ -263,7 +328,7 @@ export function runCli(argv = process.argv.slice(2), runtimeOptions = {}) {
       if (values.json) {
         process.stdout.write(`${renderSessionJson(session, ciGate)}\n`);
       } else {
-        process.stdout.write(`${renderSessionDetail(session, { noColor: values['no-color'], ciGate })}\n`);
+        process.stdout.write(`${renderSessionDetail(session, { ...renderOpts, ciGate })}\n`);
       }
 
       return ciGate && !ciGate.passed ? 1 : 0;
@@ -278,6 +343,7 @@ export function runCli(argv = process.argv.slice(2), runtimeOptions = {}) {
       agent: agentFilter,
       dir: values.dir || null,
       limit: Math.floor(limit),
+      windowBudgetTokens,
     });
     const fleet = summarizeFleet(sessions);
     const ciGate = buildCiGate(ciEnabled, maxWastePercent, fleet.maxWastePercent, fleet.worstSessionId);
@@ -285,7 +351,7 @@ export function runCli(argv = process.argv.slice(2), runtimeOptions = {}) {
     if (values.json) {
       process.stdout.write(`${renderOverviewJson(sessions, fleet, ciGate)}\n`);
     } else {
-      process.stdout.write(`${renderOverview(sessions, fleet, { noColor: values['no-color'], ciGate })}\n`);
+      process.stdout.write(`${renderOverview(sessions, fleet, { ...renderOpts, ciGate })}\n`);
     }
 
     return ciGate && !ciGate.passed ? 1 : 0;
@@ -308,7 +374,7 @@ function isDirectRun() {
 
 if (isDirectRun()) {
   const argv = process.argv.slice(2);
-  if (argv[0] === 'statusline' && !process.stdin.isTTY) {
+  if (isStatuslineInvocation(argv) && !process.stdin.isTTY) {
     readNonTtyStdin(40).then((stdinText) => {
       const exitCode = runCli(argv, { stdinText });
       if (exitCode !== 0) process.exitCode = exitCode;

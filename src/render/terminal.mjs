@@ -14,6 +14,54 @@ export function shouldUseColor(noColorFlag = false) {
   return true;
 }
 
+/**
+ * Determine whether ASCII-only output should be emitted (no Unicode box chars or emoji).
+ *
+ * @param {boolean} [asciiFlag=false]
+ * @returns {boolean}
+ */
+export function shouldUseAscii(asciiFlag = false) {
+  if (asciiFlag) return true;
+  if (process.env.ROTSCOPE_ASCII === '1' || process.env.ROTSCOPE_ASCII === 'true') return true;
+  if (process.env.TERM === 'dumb') return true;
+  return false;
+}
+
+function getGlyphs(ascii = false) {
+  if (ascii) {
+    return {
+      dash: '-',
+      emDash: '-',
+      dot: '|',
+      ellipsis: '...',
+      barFull: '#',
+      barEmpty: '-',
+      bullet: '-',
+      check: '[OK]',
+      arrow: '->',
+      idleIcon: '[IDLE]',
+      smartIcon: '[OK]',
+      cautionIcon: '[WARN]',
+      rotIcon: '[!]',
+    };
+  }
+  return {
+    dash: '─',
+    emDash: '—',
+    dot: '·',
+    ellipsis: '…',
+    barFull: '█',
+    barEmpty: '░',
+    bullet: '•',
+    check: '✓',
+    arrow: '→',
+    idleIcon: '⚪',
+    smartIcon: '🟢',
+    cautionIcon: '🟡',
+    rotIcon: '🔴',
+  };
+}
+
 function createPalette(enabled) {
   const wrap = (open, close = '\x1b[0m') => (str) => (enabled ? `${open}${str}${close}` : String(str));
   return {
@@ -49,26 +97,28 @@ function padStartVisible(str, width) {
   return vis >= width ? s : `${' '.repeat(width - vis)}${s}`;
 }
 
-function truncateText(str, maxLen) {
+function truncateText(str, maxLen, ellipsis = '…') {
   const clean = String(str || '').replace(/\s+/g, ' ').trim();
   if (clean.length <= maxLen) return clean;
-  return `${clean.slice(0, Math.max(1, maxLen - 1))}…`;
+  return `${clean.slice(0, Math.max(1, maxLen - ellipsis.length))}${ellipsis}`;
 }
 
 /**
- * Render a visual Signal Ratio bar (e.g. ██████░░) colored by signal health.
+ * Render a visual Signal Ratio bar (e.g. ██████░░ or ######--) colored by signal health.
  *
  * @param {number} signalPercent
  * @param {number} width
  * @param {ReturnType<typeof createPalette>} c
+ * @param {boolean} [ascii=false]
  */
-export function renderSignalBar(signalPercent, width, c) {
+export function renderSignalBar(signalPercent, width, c, ascii = false) {
+  const g = getGlyphs(ascii);
   const clamped = Math.max(0, Math.min(100, Math.round(Number(signalPercent) || 0)));
   const filledCount = Math.round((clamped / 100) * width);
   const emptyCount = Math.max(0, width - filledCount);
 
-  const filledStr = '█'.repeat(filledCount);
-  const emptyStr = '░'.repeat(emptyCount);
+  const filledStr = g.barFull.repeat(filledCount);
+  const emptyStr = g.barEmpty.repeat(emptyCount);
 
   let coloredFilled = filledStr;
   if (clamped >= 75) coloredFilled = c.green(filledStr);
@@ -99,13 +149,13 @@ function formatStatusTokens(count) {
   return formatCompactTokens(count).replace(/\.00([KM])$/, '$1').replace(/\.0([KM])$/, '$1');
 }
 
-function formatCiGateLine(ciGate, c) {
+function formatCiGateLine(ciGate, c, g = getGlyphs(false)) {
   if (!ciGate) return '';
   if (ciGate.passed) {
-    return `${c.boldGreen('CI GATE PASS')} ${c.dim('·')} Observed waste ${ciGate.observedWastePercent}% <= ${ciGate.maxWastePercent}% threshold`;
+    return `${c.boldGreen('CI GATE PASS')} ${c.dim(g.dot)} Observed waste ${ciGate.observedWastePercent}% <= ${ciGate.maxWastePercent}% threshold`;
   }
   const target = ciGate.offendingSessionId ? ` (session ${ciGate.offendingSessionId.slice(0, 8)})` : '';
-  return `${c.boldRed('CI GATE FAIL')} ${c.dim('·')} Observed waste ${ciGate.observedWastePercent}% > ${ciGate.maxWastePercent}% threshold${target}`;
+  return `${c.boldRed('CI GATE FAIL')} ${c.dim(g.dot)} Observed waste ${ciGate.observedWastePercent}% > ${ciGate.maxWastePercent}% threshold${target}`;
 }
 
 /**
@@ -113,20 +163,22 @@ function formatCiGateLine(ciGate, c) {
  *
  * @param {Array<Record<string, any>>} sessions
  * @param {Record<string, any>} fleet
- * @param {{ noColor?: boolean, ciGate?: Record<string, any>|null }} [options={}]
+ * @param {{ noColor?: boolean, ascii?: boolean, ciGate?: Record<string, any>|null }} [options={}]
  * @returns {string}
  */
 export function renderOverview(sessions = [], fleet = {}, options = {}) {
+  const ascii = shouldUseAscii(Boolean(options.ascii));
+  const g = getGlyphs(ascii);
   const c = createPalette(shouldUseColor(Boolean(options.noColor)));
   const lines = [];
 
   lines.push(
-    `${c.boldCyan('rotscope')} ${c.dim(`v${VERSION}`)} ${c.dim('— See context rot before your agent does.')}`,
+    `${c.boldCyan('rotscope')} ${c.dim(`v${VERSION}`)} ${c.dim(`${g.emDash} See context rot before your agent does.`)}`,
   );
 
   const dupAndBloat = fleet.duplicateAndBloatTokens ?? fleet.totalWasteTokens ?? 0;
   lines.push(
-    `Scanned ${c.bold(String(fleet.sessionCount || 0))} sessions · Avg Signal ${c.bold(`${fleet.avgSignalRatioPercent ?? 100}%`)} · ${c.bold(formatCompactTokens(dupAndBloat))} tokens wasted on duplicate reads & tool bloat`,
+    `Scanned ${c.bold(String(fleet.sessionCount || 0))} sessions ${g.dot} Avg Signal ${c.bold(`${fleet.avgSignalRatioPercent ?? 100}%`)} ${g.dot} ${c.bold(formatCompactTokens(dupAndBloat))} tokens wasted on duplicate reads & tool bloat`,
   );
   lines.push('');
 
@@ -139,7 +191,7 @@ export function renderOverview(sessions = [], fleet = {}, options = {}) {
     lines.push(c.dim('Pass --dir <path> to analyze transcripts in a custom directory.'));
     if (options.ciGate) {
       lines.push('');
-      lines.push(formatCiGateLine(options.ciGate, c));
+      lines.push(formatCiGateLine(options.ciGate, c, g));
     }
     return lines.join('\n');
   }
@@ -155,12 +207,12 @@ export function renderOverview(sessions = [], fleet = {}, options = {}) {
     c.dim('TITLE'),
   ].join(' ');
   lines.push(header);
-  lines.push(c.dim('─'.repeat(104)));
+  lines.push(c.dim(g.dash.repeat(104)));
 
   for (const s of sessions) {
     const sig = s.metrics?.signalRatioPercent ?? 100;
     const zone = s.metrics?.zone || ZONES.SMART;
-    const bar = renderSignalBar(sig, 8, c);
+    const bar = renderSignalBar(sig, 8, c, ascii);
     const sigCell = `${bar} ${String(`${sig}%`).padStart(4)}`;
 
     const ctxStr = `${formatCompactTokens(s.currentContextTokens)}/${formatCompactTokens(s.windowBudgetTokens)} (${Math.round(s.windowUsagePercent)}%)`;
@@ -177,7 +229,7 @@ export function renderOverview(sessions = [], fleet = {}, options = {}) {
       padEndVisible(ctxStr, 20),
       padStartVisible(cacheStr, 6),
       padStartVisible(coloredWaste, 7),
-      truncateText(s.title, 30),
+      truncateText(s.title, 30, g.ellipsis),
     ].join(' ');
     lines.push(row);
   }
@@ -187,7 +239,7 @@ export function renderOverview(sessions = [], fleet = {}, options = {}) {
   lines.push(c.dim(`Inspect a session: rotscope session ${inspectId}`));
 
   if (options.ciGate) {
-    lines.push(formatCiGateLine(options.ciGate, c));
+    lines.push(formatCiGateLine(options.ciGate, c, g));
   }
 
   return lines.join('\n');
@@ -197,19 +249,21 @@ export function renderOverview(sessions = [], fleet = {}, options = {}) {
  * Render the deep-dive forensic report for a single session.
  *
  * @param {Record<string, any>} session
- * @param {{ noColor?: boolean, ciGate?: Record<string, any>|null }} [options={}]
+ * @param {{ noColor?: boolean, ascii?: boolean, ciGate?: Record<string, any>|null }} [options={}]
  * @returns {string}
  */
 export function renderSessionDetail(session, options = {}) {
+  const ascii = shouldUseAscii(Boolean(options.ascii));
+  const g = getGlyphs(ascii);
   const c = createPalette(shouldUseColor(Boolean(options.noColor)));
   const m = session.metrics || {};
   const b = m.breakdown || {};
   const lines = [];
 
-  lines.push(`${c.boldCyan('rotscope')} ${c.dim(`v${VERSION}`)} · ${c.bold('Session Forensics')}`);
-  lines.push(c.dim('─'.repeat(88)));
+  lines.push(`${c.boldCyan('rotscope')} ${c.dim(`v${VERSION}`)} ${g.dot} ${c.bold('Session Forensics')}`);
+  lines.push(c.dim(g.dash.repeat(88)));
   lines.push(`${c.dim('Title:')}    ${c.bold(session.title)}`);
-  lines.push(`${c.dim('Session:')}  ${c.cyan(session.id)} ${c.dim(`(${session.agent} · ${session.model})`)}`);
+  lines.push(`${c.dim('Session:')}  ${c.cyan(session.id)} ${c.dim(`(${session.agent} ${g.dot} ${session.model})`)}`);
   if (session.updatedAt) {
     lines.push(`${c.dim('Updated:')}  ${session.updatedAt}`);
   }
@@ -219,41 +273,41 @@ export function renderSessionDetail(session, options = {}) {
   lines.push('');
 
   // Signal & Zone Scorecard
-  const bar = renderSignalBar(m.signalRatioPercent, 16, c);
+  const bar = renderSignalBar(m.signalRatioPercent, 16, c, ascii);
   const badge = renderZoneBadge(m.zone, c, m.zone?.length || 5);
   lines.push(
     `${c.bold('Signal Ratio:')}  ${bar}  ${c.bold(`${m.signalRatioPercent}% signal`)} ${c.dim(`(${m.wastePercent}% waste)`)}  [${badge}]`,
   );
   lines.push(
-    `${c.bold('Context Load:')}  ${formatCompactTokens(session.currentContextTokens)} / ${formatCompactTokens(session.windowBudgetTokens)} (${session.windowUsagePercent}%) ${c.dim(`· Peak ${formatCompactTokens(session.peakContextTokens)}`)}`,
+    `${c.bold('Context Load:')}  ${formatCompactTokens(session.currentContextTokens)} / ${formatCompactTokens(session.windowBudgetTokens)} (${session.windowUsagePercent}%) ${c.dim(`${g.dot} Peak ${formatCompactTokens(session.peakContextTokens)}`)}`,
   );
   lines.push(
-    `${c.bold('KV-Cache Hit:')}  ${m.kvCacheHitPercent}% latest turn ${c.dim(`(${m.sessionCacheReadPercent}% cumulative)`)} · ${c.bold('Tool Bloat:')} ${m.toolOutputBloatPercent}% of non-base`,
+    `${c.bold('KV-Cache Hit:')}  ${m.kvCacheHitPercent}% latest turn ${c.dim(`(${m.sessionCacheReadPercent}% cumulative)`)} ${g.dot} ${c.bold('Tool Bloat:')} ${m.toolOutputBloatPercent}% of non-base`,
   );
   lines.push(
-    `${c.bold('Activity:')}      ${session.turns.userTurns} user turns · ${session.turns.assistantSteps} assistant steps · ${session.turns.toolCalls} tool calls · ${session.turns.compactions} compactions`,
+    `${c.bold('Activity:')}      ${session.turns.userTurns} user turns ${g.dot} ${session.turns.assistantSteps} assistant steps ${g.dot} ${session.turns.toolCalls} tool calls ${g.dot} ${session.turns.compactions} compactions`,
   );
   lines.push('');
 
   // Waste & Composition Breakdown
   lines.push(c.bold('Token Waste & Context Composition'));
   lines.push(
-    `  Waste Total:     ${c.bold(formatCompactTokens(m.totalWasteTokens))} (${formatCompactTokens(m.duplicateReadTokens)} duplicate reads · ${formatCompactTokens(m.oversizedToolTokens)} oversized tool output · ${formatCompactTokens(m.staleCompactionTokens)} stale churn)`,
+    `  Waste Total:     ${c.bold(formatCompactTokens(m.totalWasteTokens))} (${formatCompactTokens(m.duplicateReadTokens)} duplicate reads ${g.dot} ${formatCompactTokens(m.oversizedToolTokens)} oversized tool output ${g.dot} ${formatCompactTokens(m.staleCompactionTokens)} stale churn)`,
   );
   lines.push(
-    `  Active Context:  ${formatCompactTokens(b.basePrefixTokens)} base prefix · ${formatCompactTokens(b.fileReadTokens)} file reads · ${formatCompactTokens(b.commandOutputTokens)} cmd/search · ${formatCompactTokens(b.subagentTokens)} subagent · ${formatCompactTokens(b.dialogueTokens)} dialogue`,
+    `  Active Context:  ${formatCompactTokens(b.basePrefixTokens)} base prefix ${g.dot} ${formatCompactTokens(b.fileReadTokens)} file reads ${g.dot} ${formatCompactTokens(b.commandOutputTokens)} cmd/search ${g.dot} ${formatCompactTokens(b.subagentTokens)} subagent ${g.dot} ${formatCompactTokens(b.dialogueTokens)} dialogue`,
   );
   lines.push('');
 
   // Duplicate File Reads
   lines.push(c.bold('Duplicate File Reads'));
   if (!session.duplicateReads || session.duplicateReads.length === 0) {
-    lines.push(`  ${c.green('✓')} None detected — every file in the active segment was read cleanly.`);
+    lines.push(`  ${c.green(g.check)} None detected ${g.emDash} every file in the active segment was read cleanly.`);
   } else {
     for (const dup of session.duplicateReads) {
       const readsTag = c.yellow(`${dup.reads}x reads`);
       const wasteTag = c.red(`~${formatCompactTokens(dup.wastedTokens)} wasted`);
-      lines.push(`  • ${padEndVisible(dup.basename, 28)} ${padEndVisible(readsTag, 11)} ${padEndVisible(wasteTag, 16)} ${c.dim(truncateText(dup.path, 42))}`);
+      lines.push(`  ${g.bullet} ${padEndVisible(dup.basename, 28)} ${padEndVisible(readsTag, 11)} ${padEndVisible(wasteTag, 16)} ${c.dim(truncateText(dup.path, 42, g.ellipsis))}`);
     }
   }
   lines.push('');
@@ -269,7 +323,7 @@ export function renderSessionDetail(session, options = {}) {
         ? c.yellow(`+${formatCompactTokens(st.deltaTokens)}`)
         : `+${formatCompactTokens(st.deltaTokens)}`;
       lines.push(
-        `  ${stepLabel} ${padEndVisible(deltaTag, 9)} ${padEndVisible(c.dim(`(${st.percentOfContext}%)`), 8)} ${truncateText(st.label, 58)}`,
+        `  ${stepLabel} ${padEndVisible(deltaTag, 9)} ${padEndVisible(c.dim(`(${st.percentOfContext}%)`), 8)} ${truncateText(st.label, 58, g.ellipsis)}`,
       );
     }
   }
@@ -278,11 +332,11 @@ export function renderSessionDetail(session, options = {}) {
   // Subagent Rollup
   if (session.subagents && session.subagents.count > 0) {
     lines.push(
-      `${c.bold('Subagent Token Rollup')} ${c.dim(`(${session.subagents.count} spawned · ${formatCompactTokens(session.subagents.totalPeakTokens)} combined peak · ${formatCompactTokens(session.subagents.totalOutputTokens)} output)`)}`,
+      `${c.bold('Subagent Token Rollup')} ${c.dim(`(${session.subagents.count} spawned ${g.dot} ${formatCompactTokens(session.subagents.totalPeakTokens)} combined peak ${g.dot} ${formatCompactTokens(session.subagents.totalOutputTokens)} output)`)}`,
     );
     for (const sub of session.subagents.items.slice(0, 8)) {
       lines.push(
-        `  • ${c.cyan(sub.shortId)}  ${padEndVisible(truncateText(sub.role, 26), 28)} ${padEndVisible(`${sub.steps} steps`, 10)} peak ${formatCompactTokens(sub.peakContextTokens)}`,
+        `  ${g.bullet} ${c.cyan(sub.shortId)}  ${padEndVisible(truncateText(sub.role, 26, g.ellipsis), 28)} ${padEndVisible(`${sub.steps} steps`, 10)} peak ${formatCompactTokens(sub.peakContextTokens)}`,
       );
     }
     lines.push('');
@@ -292,19 +346,20 @@ export function renderSessionDetail(session, options = {}) {
   if (session.advice) {
     const sev = session.advice.severity.toUpperCase();
     const sevBadge = sev === 'HIGH' ? c.boldRed(sev) : (sev === 'MEDIUM' ? c.boldYellow(sev) : c.boldGreen(sev));
-    lines.push(`${c.bold('Advisor')} ${c.dim('·')} Recommended Compaction: ${sevBadge}`);
-    lines.push(`  ${session.advice.summary}`);
+    const sanitizeText = (text) => (ascii ? String(text).replace(/[—–]/g, '-').replace(/·/g, '|').replace(/→/g, '->') : String(text));
+    lines.push(`${c.bold('Advisor')} ${c.dim(g.dot)} Recommended Compaction: ${sevBadge}`);
+    lines.push(`  ${sanitizeText(session.advice.summary)}`);
     for (const tip of session.advice.tips || []) {
-      lines.push(`  • ${tip.message}`);
+      lines.push(`  ${g.bullet} ${sanitizeText(tip.message)}`);
     }
     lines.push('');
     lines.push(`  ${c.dim('Suggested command:')}`);
-    lines.push(`  ${c.cyan(session.advice.compactPrompt)}`);
+    lines.push(`  ${c.cyan(sanitizeText(session.advice.compactPrompt))}`);
   }
 
   if (options.ciGate) {
     lines.push('');
-    lines.push(formatCiGateLine(options.ciGate, c));
+    lines.push(formatCiGateLine(options.ciGate, c, g));
   }
 
   return lines.join('\n');
@@ -316,17 +371,22 @@ export function renderSessionDetail(session, options = {}) {
  * Examples:
  * - `🟢 SMART 82% sig · 34K/200K · 94% cache`
  * - `🔴 ROT 29% sig · 3 dup reads · 24K waste → /compact`
+ * - ASCII (`--ascii` / `TERM=dumb`): `[OK] SMART 82% sig | 34K/200K | 94% cache`
  *
  * @param {Record<string, any>|null} session
- * @param {{ noColor?: boolean }} [options={}]
+ * @param {{ noColor?: boolean, ascii?: boolean }} [options={}]
  * @returns {string}
  */
 export function renderStatusline(session, options = {}) {
+  const ascii = shouldUseAscii(Boolean(options.ascii));
+  const g = getGlyphs(ascii);
   const c = createPalette(shouldUseColor(Boolean(options.noColor)));
-  const sep = ` ${c.dim('·')} `;
+  const sep = ` ${c.dim(g.dot)} `;
 
   if (!session) {
-    return `⚪ ${c.dim('IDLE · no active session')}`;
+    return ascii
+      ? `${g.idleIcon} ${c.dim('no active session')}`
+      : `${g.idleIcon} ${c.dim('IDLE · no active session')}`;
   }
 
   const m = session.metrics || {};
@@ -341,14 +401,14 @@ export function renderStatusline(session, options = {}) {
 
   if (zone === ZONES.SMART) {
     return [
-      `🟢 ${c.boldGreen(`SMART ${sig}% sig`)}`,
+      `${g.smartIcon} ${c.boldGreen(`SMART ${sig}% sig`)}`,
       ctxCompact,
       `${kvHit}% cache`,
     ].join(sep);
   }
 
   if (zone === ZONES.CAUTION) {
-    const parts = [`🟡 ${c.boldYellow(`CAUTION ${sig}% sig`)}`, ctxCompact];
+    const parts = [`${g.cautionIcon} ${c.boldYellow(`CAUTION ${sig}% sig`)}`, ctxCompact];
     if (dupReadsCount > 0) {
       parts.push(`${dupReadsCount} dup reads`);
     }
@@ -363,12 +423,12 @@ export function renderStatusline(session, options = {}) {
   // ROT or CRITICAL
   const badgeText = `${zone} ${sig}% sig`;
   const coloredBadge = zone === ZONES.ROT ? c.boldRed(badgeText) : c.boldRed(badgeText);
-  const parts = [`🔴 ${coloredBadge}`];
+  const parts = [`${g.rotIcon} ${coloredBadge}`];
   if (dupReadsCount > 0) {
     parts.push(c.yellow(`${dupReadsCount} dup reads`));
   } else {
     parts.push(ctxCompact);
   }
-  parts.push(`${c.red(`${formatStatusTokens(wasteTokens)} waste`)} ${c.cyan('→ /compact')}`);
+  parts.push(`${c.red(`${formatStatusTokens(wasteTokens)} waste`)} ${c.cyan(`${g.arrow} /compact`)}`);
   return parts.join(sep);
 }
