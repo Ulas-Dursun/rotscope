@@ -1,15 +1,24 @@
 # rotscope
 
-**See context rot before your agent does.**
+**Context Window DevTools for AI coding agents — see context rot before your agent does.**
 
 [![CI](https://github.com/Ulas-Dursun/rotscope/actions/workflows/ci.yml/badge.svg)](https://github.com/Ulas-Dursun/rotscope/actions/workflows/ci.yml)
 [![Node >= 20](https://img.shields.io/badge/node-%3E%3D20.0.0-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-0-00b4d8)](#)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 
-`rotscope` is a zero-dependency local CLI, MCP server, and **interactive side-pane MCP App dashboard** that audits your AI coding agent transcripts (`Claude Code`, `Codex CLI`, `Gemini CLI`, and `Google Antigravity`) to quantify **Signal Ratio %**, duplicate file reads, oversized tool output bloat, KV-cache efficiency, and subagent token rollups—completely offline.
+**English** · [Türkçe](./README.tr.md)
 
-![rotscope terminal demo](./docs/assets/demo.svg)
+`rotscope` is a zero-dependency, 100% offline **CLI, live statusline, MCP server, and interactive side-pane MCP App dashboard** for `Claude Code`, `Codex CLI`, `Gemini CLI`, and `Google Antigravity`. In one command, it pinpoints **Signal Ratio %**, duplicate file reads, oversized tool output bloat, KV-cache efficiency, subagent token rollups, and generates copy-ready lossless `/compact` plans.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/hero-dark.svg">
+  <img alt="rotscope — CLI overview, live statusline, and interactive MCP App side-pane dashboard" src="./docs/assets/hero-light.svg">
+</picture>
+
+**Contents:** [Quick Start](#quick-start) · [Live Statusline](#live-statusline-5-second-setup) · [MCP & Side-Pane UI](#in-app-mcp--plugin-setup-claude-code--cursor--windsurf--antigravity) · [Why Context Rot](#why-context-rot-matters) · [Commands & Flags](#commands--flags) · [Signal Ratio](#how-signal-ratio-works) · [Supported Agents](#supported-agents)
+
+> **Built to pair with context-saving plugins:** Tools like `context-mode` keep noisy tool outputs out of context; `rotscope` acts as your **Context Window DevTools / Lighthouse** — auditing every session across all 4 coding agents to prove what is wasting tokens, track KV-cache hits, enforce CI gates, and tell you *when* to `/compact`.
 
 ## Quick Start
 
@@ -17,6 +26,13 @@ Run instantly with `npx` (requires Node.js >= 20, zero install):
 
 ```bash
 npx rotscope
+```
+
+Or install directly as a **Claude Code Plugin** (MCP server + Agent Skill):
+
+```bash
+claude plugin marketplace add Ulas-Dursun/rotscope
+claude plugin install rotscope@rotscope
 ```
 
 Inspect a specific session for forensic blame and a copy-ready `/compact` prompt:

@@ -699,6 +699,16 @@ test('v0.3.1 zero-dependency packaging, plugin manifests, MCP App UI asset, and 
     fs.existsSync(path.join(repoRoot, '.github', 'workflows', 'release.yml')),
     '.github/workflows/release.yml must exist',
   );
+  const marketplace = JSON.parse(
+    fs.readFileSync(path.join(repoRoot, '.claude-plugin', 'marketplace.json'), 'utf8'),
+  );
+  assert.equal(marketplace.name, 'rotscope');
+  assert.equal(marketplace.metadata.version, '0.3.1');
+  assert.equal(marketplace.plugins[0].name, 'rotscope');
+  assert.equal(marketplace.plugins[0].version, '0.3.1');
+  assert.ok(fs.existsSync(path.join(repoRoot, 'docs', 'assets', 'hero-dark.svg')));
+  assert.ok(fs.existsSync(path.join(repoRoot, 'docs', 'assets', 'hero-light.svg')));
+  assert.ok(fs.existsSync(path.join(repoRoot, 'README.tr.md')));
 });
 
 test('parseWindowBudget and resolveWindowBudget accurately handle 128K/200K/1M/2M suffixes and overrides', () => {

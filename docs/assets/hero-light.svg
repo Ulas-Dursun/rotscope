@@ -1,0 +1,171 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 540" width="1200" height="540" role="img" aria-label="rotscope light mode preview: CLI overview, live statusline, and interactive MCP App side-pane dashboard">
+  <defs>
+    <linearGradient id="bgLight" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f8fafc"/>
+      <stop offset="100%" stop-color="#f1f5f9"/>
+    </linearGradient>
+    <linearGradient id="accentLight" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0284c7"/>
+      <stop offset="100%" stop-color="#0891b2"/>
+    </linearGradient>
+    <style>
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+    </style>
+  </defs>
+
+  <!-- Outer Canvas -->
+  <rect width="1200" height="540" rx="18" fill="url(#bgLight)" stroke="#cbd5e1" stroke-width="1.5"/>
+
+  <!-- Top Headline Bar -->
+  <text x="36" y="42" class="sans" font-size="20" font-weight="700" fill="#0f172a">rotscope</text>
+  <rect x="130" y="24" width="54" height="22" rx="11" fill="#e0f2fe" stroke="#38bdf8"/>
+  <text x="157" y="39" class="mono" font-size="11.5" font-weight="600" fill="#0369a1" text-anchor="middle">v0.3.1</text>
+  <text x="198" y="40" class="sans" font-size="14" fill="#475569">Context Window DevTools — CLI · Live Statusline · MCP Server · Side-Pane UI</text>
+
+  <!-- Right Top Pills -->
+  <rect x="932" y="22" width="112" height="24" rx="12" fill="#dcfce7" stroke="#4ade80"/>
+  <text x="988" y="38" class="mono" font-size="11" font-weight="600" fill="#166534" text-anchor="middle">0 Dependencies</text>
+  <rect x="1054" y="22" width="110" height="24" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="1109" y="38" class="mono" font-size="11" font-weight="600" fill="#334155" text-anchor="middle">100% Offline</text>
+
+  <!-- LEFT PANEL: Terminal CLI + Statusline -->
+  <rect x="32" y="64" width="668" height="412" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  <circle cx="54" cy="84" r="5.5" fill="#ef4444"/>
+  <circle cx="72" cy="84" r="5.5" fill="#f59e0b"/>
+  <circle cx="90" cy="84" r="5.5" fill="#10b981"/>
+  <text x="366" y="88" class="mono" font-size="11.5" fill="#64748b" text-anchor="middle">zsh — npx rotscope</text>
+  <line x1="32" y1="102" x2="700" y2="102" stroke="#e2e8f0"/>
+
+  <!-- CLI Fleet Summary -->
+  <text x="50" y="128" class="mono" font-size="13" font-weight="700" fill="#0284c7">rotscope</text>
+  <text x="118" y="128" class="mono" font-size="12" fill="#64748b">v0.3.1 — See context rot before your agent does.</text>
+  <text x="50" y="148" class="mono" font-size="12" fill="#334155">Scanned <tspan font-weight="700" fill="#0f172a">4</tspan> sessions · Avg Signal <tspan font-weight="700" fill="#b45309">63%</tspan> · <tspan font-weight="700" fill="#dc2626">61.6K</tspan> wasted tokens</text>
+
+  <!-- CLI Table Header -->
+  <text x="50" y="178" class="mono" font-size="11" fill="#64748b">ID        AGENT     ZONE     SIGNAL       CONTEXT         CACHE  WASTE</text>
+  <line x1="50" y1="186" x2="682" y2="186" stroke="#e2e8f0"/>
+
+  <!-- Row 1 -->
+  <text x="50" y="208" class="mono" font-size="12" fill="#0284c7">ag72b400</text>
+  <text x="122" y="208" class="mono" font-size="12" fill="#334155">antigrav</text>
+  <rect x="190" y="196" width="54" height="17" rx="4" fill="#dcfce7"/>
+  <text x="217" y="208" class="mono" font-size="10.5" font-weight="700" fill="#15803d" text-anchor="middle">SMART</text>
+  <rect x="256" y="200" width="46" height="9" rx="3" fill="#16a34a"/>
+  <rect x="302" y="200" width="14" height="9" rx="3" fill="#e2e8f0"/>
+  <text x="324" y="208" class="mono" font-size="11.5" fill="#0f172a">79%</text>
+  <text x="364" y="208" class="mono" font-size="11.5" fill="#475569">33.5K/1M (3%)</text>
+  <text x="514" y="208" class="mono" font-size="11.5" fill="#475569">93%</text>
+  <text x="572" y="208" class="mono" font-size="11.5" fill="#334155">7.0K</text>
+
+  <!-- Row 2 -->
+  <text x="50" y="236" class="mono" font-size="12" fill="#0284c7">cx90d120</text>
+  <text x="122" y="236" class="mono" font-size="12" fill="#334155">codex</text>
+  <rect x="190" y="224" width="54" height="17" rx="4" fill="#dcfce7"/>
+  <text x="217" y="236" class="mono" font-size="10.5" font-weight="700" fill="#15803d" text-anchor="middle">SMART</text>
+  <rect x="256" y="228" width="52" height="9" rx="3" fill="#16a34a"/>
+  <rect x="308" y="228" width="8" height="9" rx="3" fill="#e2e8f0"/>
+  <text x="324" y="236" class="mono" font-size="11.5" fill="#0f172a">86%</text>
+  <text x="364" y="236" class="mono" font-size="11.5" fill="#475569">28.4K/200K (14%)</text>
+  <text x="514" y="236" class="mono" font-size="11.5" fill="#475569">91%</text>
+  <text x="572" y="236" class="mono" font-size="11.5" fill="#334155">4.0K</text>
+
+  <!-- Row 3 -->
+  <text x="50" y="264" class="mono" font-size="12" fill="#0284c7">gm83c210</text>
+  <text x="122" y="264" class="mono" font-size="12" fill="#334155">gemini</text>
+  <rect x="190" y="252" width="58" height="17" rx="4" fill="#fef3c7"/>
+  <text x="219" y="264" class="mono" font-size="10" font-weight="700" fill="#b45309" text-anchor="middle">CAUTION</text>
+  <rect x="256" y="256" width="36" height="9" rx="3" fill="#d97706"/>
+  <rect x="292" y="256" width="24" height="9" rx="3" fill="#e2e8f0"/>
+  <text x="324" y="264" class="mono" font-size="11.5" fill="#0f172a">58%</text>
+  <text x="364" y="264" class="mono" font-size="11.5" fill="#475569">64.0K/1M (6%)</text>
+  <text x="514" y="264" class="mono" font-size="11.5" fill="#475569">84%</text>
+  <text x="572" y="264" class="mono" font-size="11.5" fill="#b45309">26.9K</text>
+
+  <!-- Row 4 -->
+  <rect x="44" y="276" width="644" height="28" rx="6" fill="#fef2f2" stroke="#fca5a5"/>
+  <text x="50" y="294" class="mono" font-size="12" fill="#0284c7">cc41f900</text>
+  <text x="122" y="294" class="mono" font-size="12" fill="#0f172a">claude</text>
+  <rect x="190" y="282" width="46" height="17" rx="4" fill="#fee2e2"/>
+  <text x="213" y="294" class="mono" font-size="10.5" font-weight="700" fill="#b91c1c" text-anchor="middle">ROT</text>
+  <rect x="256" y="286" width="18" height="9" rx="3" fill="#dc2626"/>
+  <rect x="274" y="286" width="42" height="9" rx="3" fill="#e2e8f0"/>
+  <text x="324" y="294" class="mono" font-size="11.5" font-weight="700" fill="#b91c1c">30%</text>
+  <text x="364" y="294" class="mono" font-size="11.5" fill="#334155">34.0K/200K (17%)</text>
+  <text x="514" y="294" class="mono" font-size="11.5" fill="#334155">91%</text>
+  <text x="572" y="294" class="mono" font-size="11.5" font-weight="700" fill="#dc2626">23.8K</text>
+
+  <!-- Live Statusline Box -->
+  <text x="50" y="334" class="sans" font-size="11.5" font-weight="600" fill="#64748b">LIVE STATUSLINE (Claude Code · tmux · zsh)</text>
+  <rect x="50" y="344" width="632" height="36" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+  <circle cx="70" cy="362" r="5" fill="#16a34a"/>
+  <text x="84" y="366" class="mono" font-size="12.5" font-weight="700" fill="#15803d">SMART 86% sig</text>
+  <text x="200" y="366" class="mono" font-size="12.5" fill="#94a3b8">·</text>
+  <text x="216" y="366" class="mono" font-size="12.5" fill="#0f172a">28.4K/200K</text>
+  <text x="308" y="366" class="mono" font-size="12.5" fill="#94a3b8">·</text>
+  <text x="324" y="366" class="mono" font-size="12.5" fill="#475569">91% cache</text>
+
+  <rect x="50" y="390" width="632" height="36" rx="8" fill="#fef2f2" stroke="#fca5a5"/>
+  <circle cx="70" cy="408" r="5" fill="#dc2626"/>
+  <text x="84" y="412" class="mono" font-size="12.5" font-weight="700" fill="#b91c1c">ROT 30% sig</text>
+  <text x="184" y="412" class="mono" font-size="12.5" fill="#94a3b8">·</text>
+  <text x="200" y="412" class="mono" font-size="12.5" fill="#b45309">3 dup reads</text>
+  <text x="302" y="412" class="mono" font-size="12.5" fill="#94a3b8">·</text>
+  <text x="318" y="412" class="mono" font-size="12.5" fill="#dc2626">23.8K waste</text>
+  <text x="424" y="412" class="mono" font-size="12.5" font-weight="700" fill="#0284c7">→ /compact</text>
+
+  <text x="50" y="454" class="mono" font-size="11.5" fill="#64748b">$ rotscope --ci --max-waste 35 --ascii   # CI gate &amp; Windows/TERM=dumb ready</text>
+
+  <!-- RIGHT PANEL: Interactive MCP App Side-Pane Dashboard -->
+  <rect x="720" y="64" width="448" height="412" rx="14" fill="#ffffff" stroke="#bae6fd" stroke-width="1.5"/>
+  <text x="740" y="90" class="sans" font-size="13" font-weight="700" fill="#0f172a">MCP App Side-Pane Dashboard</text>
+  <rect x="1034" y="75" width="116" height="20" rx="10" fill="#e0f2fe"/>
+  <text x="1092" y="89" class="mono" font-size="10" fill="#0369a1" text-anchor="middle">ui://rotscope</text>
+  <line x1="720" y1="104" x2="1168" y2="104" stroke="#e2e8f0"/>
+
+  <!-- KPI Cards -->
+  <rect x="738" y="118" width="132" height="58" rx="9" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text x="750" y="137" class="sans" font-size="10.5" fill="#64748b">AVG SIGNAL</text>
+  <text x="750" y="163" class="mono" font-size="20" font-weight="700" fill="#b45309">63%</text>
+
+  <rect x="880" y="118" width="132" height="58" rx="9" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text x="892" y="137" class="sans" font-size="10.5" fill="#64748b">TOTAL WASTE</text>
+  <text x="892" y="163" class="mono" font-size="20" font-weight="700" fill="#dc2626">61.6K</text>
+
+  <rect x="1022" y="118" width="128" height="58" rx="9" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text x="1034" y="137" class="sans" font-size="10.5" fill="#64748b">KV-CACHE HIT</text>
+  <text x="1034" y="163" class="mono" font-size="20" font-weight="700" fill="#15803d">91%</text>
+
+  <!-- Waste Breakdown Card -->
+  <rect x="738" y="188" width="412" height="122" rx="10" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text x="752" y="210" class="sans" font-size="12" font-weight="700" fill="#0f172a">Forensic Breakdown · cc41f900 (Claude)</text>
+  <rect x="1084" y="196" width="52" height="18" rx="4" fill="#fee2e2"/>
+  <text x="1110" y="209" class="mono" font-size="10.5" font-weight="700" fill="#b91c1c" text-anchor="middle">ROT</text>
+
+  <text x="752" y="236" class="mono" font-size="11" fill="#475569">Oversized Tool Output</text>
+  <text x="1134" y="236" class="mono" font-size="11" fill="#dc2626" text-anchor="end">18.0K</text>
+  <rect x="752" y="242" width="382" height="8" rx="4" fill="#e2e8f0"/>
+  <rect x="752" y="242" width="276" height="8" rx="4" fill="#ef4444"/>
+
+  <text x="752" y="272" class="mono" font-size="11" fill="#475569">Duplicate Reads · client.ts (3x)</text>
+  <text x="1134" y="272" class="mono" font-size="11" fill="#b45309" text-anchor="end">5.8K</text>
+  <rect x="752" y="278" width="382" height="8" rx="4" fill="#e2e8f0"/>
+  <rect x="752" y="278" width="112" height="8" rx="4" fill="#f59e0b"/>
+
+  <text x="752" y="301" class="mono" font-size="10.5" fill="#64748b">Top step: #2 +20.0K Bash: Run verbose integration suite</text>
+
+  <!-- Lossless /compact Plan Card -->
+  <rect x="738" y="322" width="412" height="138" rx="10" fill="#f0f9ff" stroke="#7dd3fc"/>
+  <text x="752" y="344" class="sans" font-size="12" font-weight="700" fill="#0369a1">Lossless /compact Plan (MEDIUM)</text>
+  <rect x="752" y="356" width="384" height="54" rx="6" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="762" y="374" class="mono" font-size="10.5" fill="#334155">/compact Preserve decisions &amp; touched files</text>
+  <text x="762" y="390" class="mono" font-size="10.5" fill="#0369a1">[client.ts]. Drop raw Bash &amp; duplicate Reads.</text>
+  <text x="762" y="404" class="mono" font-size="10" fill="#64748b">Offload verbose test runs to a subagent.</text>
+
+  <rect x="752" y="420" width="186" height="28" rx="6" fill="url(#accentLight)"/>
+  <text x="845" y="438" class="sans" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">Copy /compact Command</text>
+  <text x="952" y="438" class="mono" font-size="10.5" fill="#475569">auto · low · med · high</text>
+
+  <!-- Bottom Footer Strip -->
+  <text x="600" y="512" class="mono" font-size="12" fill="#475569" text-anchor="middle">Claude Code  ·  Codex CLI  ·  Gemini CLI  ·  Google Antigravity  ·  Cursor  ·  Windsurf  ·  MIT License</text>
+</svg>

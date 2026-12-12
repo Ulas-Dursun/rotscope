@@ -14,8 +14,9 @@
     "mcp_config.json",
     ".claude-plugin",
     ".mcp.json",
-    "docs/assets/demo.svg",
+    "docs/assets",
     "README.md",
+    "README.tr.md",
     "LICENSE"
   ],
   "scripts": {

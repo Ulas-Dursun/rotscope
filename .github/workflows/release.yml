@@ -39,8 +39,9 @@ jobs:
           PKG_VERSION="$(node -p "require('./package.json').version")"
           AGY_VERSION="$(node -p "require('./plugin.json').version")"
           CLAUDE_VERSION="$(node -p "require('./.claude-plugin/plugin.json').version")"
-          if [ "$TAG_VERSION" != "$PKG_VERSION" ] || [ "$TAG_VERSION" != "$AGY_VERSION" ] || [ "$TAG_VERSION" != "$CLAUDE_VERSION" ]; then
-            echo "Version mismatch: tag=$TAG_VERSION pkg=$PKG_VERSION plugin.json=$AGY_VERSION claude-plugin=$CLAUDE_VERSION"
+          MKT_VERSION="$(node -p "require('./.claude-plugin/marketplace.json').metadata.version")"
+          if [ "$TAG_VERSION" != "$PKG_VERSION" ] || [ "$TAG_VERSION" != "$AGY_VERSION" ] || [ "$TAG_VERSION" != "$CLAUDE_VERSION" ] || [ "$TAG_VERSION" != "$MKT_VERSION" ]; then
+            echo "Version mismatch: tag=$TAG_VERSION pkg=$PKG_VERSION plugin.json=$AGY_VERSION claude-plugin=$CLAUDE_VERSION marketplace=$MKT_VERSION"
             exit 1
           fi
 
