@@ -3,6 +3,7 @@
 **Yapay zeka kodlama ajanları için Context Window DevTools — bağlam çürümesini ajanınızdan önce görün.**
 
 [![CI](https://github.com/Ulas-Dursun/rotscope/actions/workflows/ci.yml/badge.svg)](https://github.com/Ulas-Dursun/rotscope/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/rotscope?color=cb3837&logo=npm)](https://www.npmjs.com/package/rotscope)
 [![Node >= 20](https://img.shields.io/badge/node-%3E%3D20.0.0-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-0-00b4d8)](#)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
