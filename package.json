@@ -20,7 +20,8 @@
     "LICENSE"
   ],
   "scripts": {
-    "test": "node --test test/rotscope.test.mjs",
+    "sync-version": "node scripts/sync-version.mjs",
+    "test": "node scripts/sync-version.mjs --check && node --test test/rotscope.test.mjs",
     "start": "node ./bin/rotscope.mjs"
   },
   "engines": {

@@ -315,6 +315,25 @@ function resolveTargetSession(args, defaults) {
   return { session: latest[0] || null, requestedId: null, agent, dir };
 }
 
+// A subagent role may come from its first user prompt. Expose only metadata and metrics.
+function serializeSubagents(subagents, limit) {
+  return {
+    count: subagents?.count || 0,
+    totalPeakTokens: subagents?.totalPeakTokens || 0,
+    totalOutputTokens: subagents?.totalOutputTokens || 0,
+    totalSteps: subagents?.totalSteps || 0,
+    combinedContextTokens: subagents?.combinedContextTokens || 0,
+    items: (subagents?.items || []).slice(0, limit).map((item) => ({
+      id: item.id,
+      shortId: item.shortId,
+      model: item.model,
+      steps: item.steps,
+      peakContextTokens: item.peakContextTokens,
+      totalOutputTokens: item.totalOutputTokens,
+    })),
+  };
+}
+
 function serializeSessionForDashboard(session) {
   const m = session.metrics || {};
   return {
@@ -322,7 +341,6 @@ function serializeSessionForDashboard(session) {
     shortId: session.shortId,
     agent: session.agent,
     model: session.model,
-    title: session.title,
     updatedAt: session.updatedAt,
     currentContextTokens: session.currentContextTokens,
     peakContextTokens: session.peakContextTokens,
@@ -351,24 +369,8 @@ function serializeSessionForDashboard(session) {
       step: s.step,
       deltaTokens: s.deltaTokens,
       percentOfContext: s.percentOfContext,
-      label: s.label,
     })),
-    subagents: {
-      count: session.subagents?.count || 0,
-      totalPeakTokens: session.subagents?.totalPeakTokens || 0,
-      totalOutputTokens: session.subagents?.totalOutputTokens || 0,
-      totalSteps: session.subagents?.totalSteps || 0,
-      combinedContextTokens: session.subagents?.combinedContextTokens || 0,
-      items: (session.subagents?.items || []).slice(0, 10).map((item) => ({
-        id: item.id,
-        shortId: item.shortId,
-        model: item.model,
-        title: item.title,
-        currentContextTokens: item.currentContextTokens,
-        peakContextTokens: item.peakContextTokens,
-        outputTokens: item.outputTokens,
-      })),
-    },
+    subagents: serializeSubagents(session.subagents, 10),
     touchedFiles: (session.touchedFiles || []).slice(-20),
     advice: session.advice || null,
   };
@@ -527,7 +529,7 @@ function executeCheckContextHealth(args, defaults) {
         .slice(0, 5)
         .map(
           (s) =>
-            `- Step #${s.step}: **+${formatCompactTokens(s.deltaTokens)}** (${s.percentOfContext}% of window) — ${s.label}`,
+            `- Step #${s.step}: **+${formatCompactTokens(s.deltaTokens)}** (${s.percentOfContext}% of window)`,
         )
     : ['- None — no single tool step added >= 500 tokens.'];
 
@@ -536,7 +538,6 @@ function executeCheckContextHealth(args, defaults) {
     shortId: session.shortId,
     agent: session.agent,
     model: session.model,
-    title: session.title,
     zone: m.zone,
     signalRatioPercent: m.signalRatioPercent,
     wastePercent: m.wastePercent,
@@ -564,9 +565,8 @@ function executeCheckContextHealth(args, defaults) {
       step: s.step,
       deltaTokens: s.deltaTokens,
       percentOfContext: s.percentOfContext,
-      label: s.label,
     })),
-    subagents: session.subagents || { count: 0, items: [] },
+    subagents: serializeSubagents(session.subagents),
     touchedFiles: (session.touchedFiles || []).slice(-15),
     advice: session.advice || null,
   };
@@ -637,9 +637,8 @@ function executeListRecentSessions(args, defaults) {
 
   const tableRows = sessions.map((s) => {
     const m = s.metrics || {};
-    const title = String(s.title || s.shortId).replace(/\|/g, '/').replace(/\s+/g, ' ').trim().slice(0, 44);
     const ctx = `${formatCompactTokens(s.currentContextTokens)}/${formatCompactTokens(s.windowBudgetTokens)} (${Math.round(s.windowUsagePercent)}%)`;
-    return `| \`${s.shortId}\` | \`${s.agent}\` | ${zoneEmoji(m.zone)} \`${m.zone}\` | **${m.signalRatioPercent}%** | ${ctx} | ${m.kvCacheHitPercent}% | ${formatCompactTokens(m.totalWasteTokens)} | ${title} |`;
+    return `| \`${s.shortId}\` | \`${s.agent}\` | ${zoneEmoji(m.zone)} \`${m.zone}\` | **${m.signalRatioPercent}%** | ${ctx} | ${m.kvCacheHitPercent}% | ${formatCompactTokens(m.totalWasteTokens)} |`;
   });
 
   const compactItems = sessions.map((s) => ({
@@ -656,14 +655,13 @@ function executeListRecentSessions(args, defaults) {
     windowUsagePercent: s.windowUsagePercent,
     kvCacheHitPercent: s.metrics?.kvCacheHitPercent,
     updatedAt: s.updatedAt,
-    title: s.title,
   }));
 
   const lines = [
     `## Recent Agent Sessions (${sessions.length} scanned · Avg Signal ${fleet.avgSignalRatioPercent}% · ${formatCompactTokens(fleet.totalWasteTokens)} total waste)`,
     '',
-    '| ID | Agent | Zone | Signal | Context | Cache | Waste | Title |',
-    '| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |',
+    '| ID | Agent | Zone | Signal | Context | Cache | Waste |',
+    '| :--- | :--- | :--- | :--- | :--- | :--- | :--- |',
     ...tableRows,
     '',
     '```json',

@@ -32,3 +32,10 @@ node ./bin/rotscope.mjs --dir ./test/fixtures
 - [ ] `npm test` passes on Node 20+
 - [ ] Zero external dependencies added to `package.json`
 - [ ] Documentation updated if metrics or CLI flags changed
+
+## Release versions
+
+Set the new version in `package.json` with `npm version patch --no-git-tag-version`
+(or choose a minor or major bump). Run `npm run sync-version`, then `npm test`.
+Review and commit the manifests, MCP pins, examples and runtime versions together
+before tagging. CI checks for drift without editing files.

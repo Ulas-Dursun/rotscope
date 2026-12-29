@@ -24,7 +24,7 @@
 Kurulum gerektirmeden doğrudan `npx` ile çalıştırın (Node.js >= 20):
 
 ```bash
-npx rotscope
+npx rotscope@0.3.1
 ```
 
 Veya **Claude Code Eklentisi** olarak tek adımda kurun (MCP sunucusu + Agent Skill):
@@ -37,7 +37,7 @@ claude plugin install rotscope@rotscope
 Belirli bir oturumda token israfının kaynağını ve hazır `/compact` komutunu görmek için:
 
 ```bash
-npx rotscope session cc41f900
+npx rotscope@0.3.1 session cc41f900
 ```
 
 ## Canlı Statusline (5 Saniyede Kurulum)
@@ -95,19 +95,19 @@ Bağlandıktan sonra ajana doğal dilde sorabilirsiniz:
 
 ```bash
 # Tüm 4 ajandaki son oturumları tara
-npx rotscope
+npx rotscope@0.3.1
 
 # Belirli bir ajana göre filtrele (claude | codex | gemini | antigravity)
-npx rotscope --agent claude --limit 10
+npx rotscope@0.3.1 --agent claude --limit 10
 
 # Pencere bütçesini manuel ver (200k, 1m veya tam sayı; ya da $ROTSCOPE_WINDOW_BUDGET)
-npx rotscope --budget 1m --agent claude
+npx rotscope@0.3.1 --budget 1m --agent claude
 
 # CI kalite kapısı (israf oranı eşiği aşarsa exit code 1 döner)
-npx rotscope --ci --max-waste 35 --dir ./transcripts
+npx rotscope@0.3.1 --ci --max-waste 35 --dir ./transcripts
 
 # Makine-okunur JSON çıktısı
-npx rotscope --json
+npx rotscope@0.3.1 --json
 ```
 
 | Bayrak | Varsayılan | Açıklama |

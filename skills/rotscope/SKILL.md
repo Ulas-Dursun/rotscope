@@ -9,7 +9,7 @@ Context windows degrade in multi-hop recall and instruction adherence long befor
 
 ## When to Run a Context Health Check
 
-Call `check_context_health` (or `npx rotscope statusline --json` if MCP tools are unavailable):
+Call `check_context_health` (or `npx rotscope@0.3.1 statusline --json` if MCP tools are unavailable):
 
 1. **User request**: Whenever the user asks *"How is my context window doing?"*, *"Check my context rot"*, *"Should we compact?"*, or *"Why are responses slowing down?"*
 2. **Post-debugging checkpoint**: After running verbose test suites, build logs, stack-trace hunts, or reading 5+ files across iterative fixes.

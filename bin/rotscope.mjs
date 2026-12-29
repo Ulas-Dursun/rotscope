@@ -43,14 +43,14 @@ Options:
   -v, --version         Print rotscope version
 
 Examples:
-  npx rotscope
-  npx rotscope --agent codex --limit 10
-  npx rotscope --budget 1m --agent claude
-  npx rotscope session cc41f900
-  npx rotscope statusline
-  npx rotscope statusline --no-color --ascii
-  npx rotscope mcp
-  npx rotscope --ci --max-waste 35 --dir ./transcripts
+  npx rotscope@${VERSION}
+  npx rotscope@${VERSION} --agent codex --limit 10
+  npx rotscope@${VERSION} --budget 1m --agent claude
+  npx rotscope@${VERSION} session cc41f900
+  npx rotscope@${VERSION} statusline
+  npx rotscope@${VERSION} statusline --no-color --ascii
+  npx rotscope@${VERSION} mcp
+  npx rotscope@${VERSION} --ci --max-waste 35 --dir ./transcripts
 `;
 
 const CLI_PARSE_OPTIONS = Object.freeze({

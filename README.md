@@ -26,7 +26,7 @@
 Run instantly with `npx` (requires Node.js >= 20, zero install):
 
 ```bash
-npx rotscope
+npx rotscope@0.3.1
 ```
 
 Or install directly as a **Claude Code Plugin** (MCP server + Agent Skill):
@@ -39,7 +39,7 @@ claude plugin install rotscope@rotscope
 Inspect a specific session for forensic blame and a copy-ready `/compact` prompt:
 
 ```bash
-npx rotscope session cc41f900
+npx rotscope@0.3.1 session cc41f900
 ```
 
 ## Live Statusline (5-Second Setup)
@@ -66,7 +66,7 @@ Add `statusLine` to `~/.claude/settings.json` (when Claude Code pipes session JS
 
 ## In-App MCP & Plugin Setup (Claude Code · Cursor · Windsurf · Antigravity)
 
-Let your coding agent audit its own context health and generate lossless `/compact` checkpoints mid-session via the built-in zero-dependency MCP server (`npx rotscope mcp`):
+Let your coding agent audit its own context health and generate lossless `/compact` checkpoints mid-session via the built-in zero-dependency MCP server (`npx rotscope@0.3.1 mcp`):
 
 **Claude Code (1-liner):**
 
@@ -120,7 +120,7 @@ cc41f900  claude    ROT       ██░░░░░░   29% 34.0K/200K (17%)   
 Inspect a session: rotscope session cc41f900
 ```
 
-Deep-dive forensics (`npx rotscope session cc41f900`):
+Deep-dive forensics (`npx rotscope@0.3.1 session cc41f900`):
 
 ```text
 rotscope v0.3.1 · Session Forensics
@@ -165,34 +165,34 @@ Research on [**Context Rot** (Chroma, 2025)](https://research.trychroma.com/cont
 
 ```bash
 # Scan recent sessions across all 4 detected agents
-npx rotscope
+npx rotscope@0.3.1
 
 # Filter by agent and limit rows
-npx rotscope --agent claude --limit 10
-npx rotscope --agent codex --limit 10
-npx rotscope --agent gemini --limit 10
-npx rotscope --agent antigravity --limit 10
+npx rotscope@0.3.1 --agent claude --limit 10
+npx rotscope@0.3.1 --agent codex --limit 10
+npx rotscope@0.3.1 --agent gemini --limit 10
+npx rotscope@0.3.1 --agent antigravity --limit 10
 
 # Deep-dive into a specific session by ID prefix
-npx rotscope session <id-prefix>
+npx rotscope@0.3.1 session <id-prefix>
 
 # Override context window budget explicitly (supports 200k, 1m, or exact integer)
-npx rotscope --budget 1m --agent claude
+npx rotscope@0.3.1 --budget 1m --agent claude
 
 # Print live single-line badge for Claude Code statusLine / tmux / prompts
-npx rotscope statusline
-npx rotscope statusline --no-color --ascii
+npx rotscope@0.3.1 statusline
+npx rotscope@0.3.1 statusline --no-color --ascii
 
 # Start zero-dependency stdio MCP server for Claude Code, Cursor, Windsurf, Codex & Antigravity
-npx rotscope mcp
+npx rotscope@0.3.1 mcp
 
 # Export structured JSON for dashboards, hooks, or scripts
-npx rotscope --json
-npx rotscope session <id-prefix> --json
-npx rotscope statusline --json
+npx rotscope@0.3.1 --json
+npx rotscope@0.3.1 session <id-prefix> --json
+npx rotscope@0.3.1 statusline --json
 
 # Enforce token-hygiene thresholds in CI or benchmark harnesses (exits 1 if waste > max-waste)
-npx rotscope --ci --max-waste 35 --dir ./transcripts
+npx rotscope@0.3.1 --ci --max-waste 35 --dir ./transcripts
 ```
 
 | Flag | Default | Description |

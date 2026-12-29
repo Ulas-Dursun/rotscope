@@ -14,7 +14,7 @@ A clear description of what went wrong.
 - **Agent Version**:
 - **OS**: Linux / macOS / Windows
 - **Node.js Version** (`node -v`):
-- **rotscope Version** (`npx rotscope --version`):
+- **rotscope Version** (`npx rotscope@0.3.1 --version`):
 
 ## Minimal Anonymized Reproduction
 Paste a minimal sanitized JSONL line or synthetic reproduction (please remove all private paths, prompts, and identifiers):

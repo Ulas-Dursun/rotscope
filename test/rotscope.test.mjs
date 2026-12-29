@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { tmpdir } from 'node:os';
+import { handleJsonRpcMessage } from '../src/mcp/server.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -190,8 +192,11 @@ test('discoverSessions, findSessionByPrefix, and summarizeFleet aggregate all 4 
 });
 
 test('CLI statusline mode supports Claude Code stdin JSON, --no-color, fallback scan, and --json', () => {
+  // Exercise Unicode independently of the developer's terminal. ASCII is tested separately.
+  const env = { ...process.env, TERM: 'xterm-256color', ROTSCOPE_ASCII: '0' };
   // 1. Stdin JSON with transcript_path pointing to ROT Claude session
   const rotStatus = spawnSync(process.execPath, [CLI_BIN, 'statusline', '--no-color'], {
+    env,
     input: JSON.stringify({ transcript_path: CLAUDE_FIXTURE }),
     encoding: 'utf8',
   });
@@ -203,6 +208,7 @@ test('CLI statusline mode supports Claude Code stdin JSON, --no-color, fallback 
 
   // 2. Stdin JSON with transcript_path pointing to SMART Codex session
   const smartStatus = spawnSync(process.execPath, [CLI_BIN, 'statusline', '--no-color'], {
+    env,
     input: JSON.stringify({ transcript_path: CODEX_FIXTURE }),
     encoding: 'utf8',
   });
@@ -216,7 +222,7 @@ test('CLI statusline mode supports Claude Code stdin JSON, --no-color, fallback 
   const fallbackStatus = spawnSync(
     process.execPath,
     [CLI_BIN, 'statusline', '--dir', FIXTURES_DIR, '--no-color'],
-    { input: '', encoding: 'utf8' },
+    { env, input: '', encoding: 'utf8' },
   );
   assert.equal(fallbackStatus.status, 0);
   assert.match(fallbackStatus.stdout.trim(), /^🟡 CAUTION \d+% sig · 64K\/1M · 2 dup reads · /);
@@ -263,8 +269,35 @@ test('CLI --json and --ci --max-waste exit codes behave deterministically', () =
   assert.match(ciPass.stdout, /CI GATE PASS/);
 });
 
+test('MCP health and dashboard report subagent metrics without transcript-derived roles', (t) => {
+  const dir = fs.mkdtempSync(path.join(tmpdir(), 'rotscope-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.copyFileSync(CLAUDE_FIXTURE, path.join(dir, 'parent.jsonl'));
+  const childDir = path.join(dir, 'subagents');
+  fs.mkdirSync(childDir);
+  const child = fs.readFileSync(CLAUDE_FIXTURE, 'utf8')
+    .replace('Fix intermittent retry timeout', 'Private child prompt');
+  fs.writeFileSync(path.join(childDir, 'agent-child.jsonl'), child);
+  const [parent] = discoverSessions({ dir });
+  assert.match(parent.subagents.items[0].role, /Private child prompt/);
+  for (const name of ['check_context_health', 'open_rotscope_dashboard']) {
+    const { result } = handleJsonRpcMessage({
+      jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: {} },
+    }, { defaultDir: dir });
+    const data = result.structuredContent;
+    const sub = (data.selectedSession || data).subagents;
+    assert.equal(sub.count, 1);
+    assert.ok(sub.items[0].totalOutputTokens > 0);
+    assert.equal(sub.items[0].steps, parent.subagents.items[0].steps);
+    assert.equal('role' in sub.items[0], false);
+    assert.doesNotMatch(JSON.stringify(result), /Private child prompt/);
+  }
+});
+
 function spawnMcpFixtureServer(extraArgs = []) {
   const child = spawn(process.execPath, [CLI_BIN, 'mcp', '--dir', FIXTURES_DIR, ...extraArgs], {
+    // Keep stderr assertions strict without loading host runtime flags into this offline fixture.
+    env: { ...process.env, NODE_USE_ENV_PROXY: '0' },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
 
@@ -343,7 +376,7 @@ test('MCP stdio server E2E (NDJSON): initialize, tools/list, tools/call (all 3 t
     assert.equal(initRes.id, 1);
     assert.equal(initRes.result.protocolVersion, '2025-03-26');
     assert.equal(initRes.result.serverInfo.name, 'rotscope');
-    assert.equal(initRes.result.serverInfo.version, '0.3.1');
+    assert.equal(initRes.result.serverInfo.version, VERSION);
     assert.ok(initRes.result.capabilities.tools);
     assert.ok(initRes.result.capabilities.resources);
 
@@ -378,20 +411,24 @@ test('MCP stdio server E2E (NDJSON): initialize, tools/list, tools/call (all 3 t
       method: 'tools/call',
       params: { name: 'get_compact_plan', arguments: { sessionId: 'cc41f900', mode: 'high' } },
     });
-
     await waitForCount(6);
 
     const healthText = responses[3].result.content[0].text;
     assert.match(healthText, /ROT/);
     assert.match(healthText, /client\.ts/);
-    assert.match(healthText, /Run full verbose integration suite/);
+    assert.doesNotMatch(healthText, /Fix intermittent retry timeout/);
+    assert.doesNotMatch(healthText, /Run full verbose integration suite/);
     assert.match(healthText, /91%/);
     assert.equal(responses[3].result.structuredContent.shortId, 'cc41f900');
+    assert.equal('title' in responses[3].result.structuredContent, false);
+    assert.equal('label' in responses[3].result.structuredContent.topBloatingSteps[0], false);
 
     const listText = responses[4].result.content[0].text;
     assert.match(listText, /Recent Agent Sessions \(3 scanned/);
     assert.match(listText, /gm83c210/);
+    assert.doesNotMatch(listText, /Fix intermittent retry timeout/);
     assert.equal(responses[4].result.structuredContent.sessions.length, 3);
+    assert.equal('title' in responses[4].result.structuredContent.sessions[0], false);
 
     const compactText = responses[5].result.content[0].text;
     assert.match(compactText, /`high` → \*\*HIGH\*\*/);
@@ -641,11 +678,15 @@ test('MCP Apps E2E: resources/list, resources/read (ui://rotscope/dashboard.html
     const dashRes = responses[5].result;
     assert.match(dashRes.content[0].text, /Rotscope Context Rot Dashboard \(4 scanned/);
     const sc = dashRes.structuredContent;
-    assert.equal(sc.version, '0.3.1');
+    assert.equal(sc.version, VERSION);
     assert.equal(sc.fleet.sessionCount, 4);
     assert.equal(sc.sessions.length, 4);
     assert.equal(sc.selectedSession.shortId, 'cc41f900');
     assert.equal(sc.selectedSession.metrics.zone, ZONES.ROT);
+    assert.doesNotMatch(JSON.stringify(dashRes), /Fix intermittent retry timeout|Run full verbose integration suite/);
+    assert.equal('title' in sc.selectedSession, false);
+    assert.ok(sc.sessions.every((session) => !('title' in session)));
+    assert.equal('label' in sc.selectedSession.topBloatingSteps[0], false);
     assert.ok(sc.compactPlan.compactCommand.startsWith('/compact '));
     assert.equal(getStderr(), '');
   } finally {
@@ -654,7 +695,7 @@ test('MCP Apps E2E: resources/list, resources/read (ui://rotscope/dashboard.html
   }
 });
 
-test('v0.3.1 zero-dependency packaging, plugin manifests, MCP App UI asset, and SKILL.md metadata are valid', () => {
+test('zero-dependency packaging, plugin manifests, MCP App UI asset, and SKILL.md metadata are valid', () => {
   const repoRoot = path.resolve(__dirname, '..');
   const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'));
   const agyPlugin = JSON.parse(fs.readFileSync(path.join(repoRoot, 'plugin.json'), 'utf8'));
@@ -664,8 +705,14 @@ test('v0.3.1 zero-dependency packaging, plugin manifests, MCP App UI asset, and 
   const skillMd = fs.readFileSync(path.join(repoRoot, 'skills', 'rotscope', 'SKILL.md'), 'utf8');
   const uiHtmlPath = path.join(repoRoot, 'src', 'mcp', 'ui', 'dashboard.html');
 
-  assert.equal(VERSION, '0.3.1');
-  assert.equal(pkg.version, '0.3.1');
+  assert.match(VERSION, /^\d+\.\d+\.\d+(?:-[\w.-]+)?$/);
+  assert.equal(pkg.version, VERSION);
+  for (const file of ['README.md', 'README.tr.md', 'skills/rotscope/SKILL.md', '.github/ISSUE_TEMPLATE/bug_report.md']) {
+    const text = fs.readFileSync(path.join(repoRoot, file), 'utf8');
+    const invocations = [...text.matchAll(/\bnpx\s+(?:-y\s+)?(rotscope[^\s"`']*)/g)];
+    assert.ok(invocations.length, file);
+    for (const [, ref] of invocations) assert.equal(ref, `rotscope@${pkg.version}`, file);
+  }
   assert.equal(pkg.dependencies, undefined);
   assert.equal(pkg.devDependencies, undefined);
   assert.ok(fs.existsSync(uiHtmlPath), 'src/mcp/ui/dashboard.html must exist');
@@ -678,17 +725,17 @@ test('v0.3.1 zero-dependency packaging, plugin manifests, MCP App UI asset, and 
   }
 
   assert.equal(agyPlugin.name, 'rotscope');
-  assert.equal(agyPlugin.version, '0.3.1');
+  assert.equal(agyPlugin.version, VERSION);
   assert.deepEqual(agyMcp.mcpServers.rotscope, {
     command: 'npx',
-    args: ['-y', 'rotscope@0.3.1', 'mcp'],
+    args: ['-y', `rotscope@${VERSION}`, 'mcp'],
   });
 
   assert.equal(claudePlugin.name, 'rotscope');
-  assert.equal(claudePlugin.version, '0.3.1');
+  assert.equal(claudePlugin.version, VERSION);
   assert.deepEqual(claudeMcp.mcpServers.rotscope, {
     command: 'npx',
-    args: ['-y', 'rotscope@0.3.1', 'mcp'],
+    args: ['-y', `rotscope@${VERSION}`, 'mcp'],
   });
 
   assert.match(skillMd, /^---\r?\nname:\s*rotscope\r?\ndescription:/);
@@ -703,9 +750,9 @@ test('v0.3.1 zero-dependency packaging, plugin manifests, MCP App UI asset, and 
     fs.readFileSync(path.join(repoRoot, '.claude-plugin', 'marketplace.json'), 'utf8'),
   );
   assert.equal(marketplace.name, 'rotscope');
-  assert.equal(marketplace.metadata.version, '0.3.1');
+  assert.equal(marketplace.metadata.version, VERSION);
   assert.equal(marketplace.plugins[0].name, 'rotscope');
-  assert.equal(marketplace.plugins[0].version, '0.3.1');
+  assert.equal(marketplace.plugins[0].version, VERSION);
   assert.ok(fs.existsSync(path.join(repoRoot, 'docs', 'assets', 'hero-dark.svg')));
   assert.ok(fs.existsSync(path.join(repoRoot, 'docs', 'assets', 'hero-light.svg')));
   assert.ok(fs.existsSync(path.join(repoRoot, 'README.tr.md')));
