@@ -54,7 +54,7 @@ Bağlam sağlığını doğrudan **Claude Code**, `tmux` veya terminal satırın
 {
   "statusLine": {
     "type": "command",
-    "command": "npx -y rotscope statusline"
+    "command": "npx -y rotscope@0.3.1 statusline"
   }
 }
 ```
@@ -68,7 +68,7 @@ Kodlama ajanınızın kendi bağlam sağlığını denetlemesi ve kayıpsız `/c
 **Claude Code (tek satır):**
 
 ```bash
-claude mcp add rotscope -- npx -y rotscope mcp
+claude mcp add rotscope -- npx -y rotscope@0.3.1 mcp
 ```
 
 **Cursor / Windsurf / Antigravity (`mcp_config.json` / `mcp.json`):**
@@ -78,7 +78,7 @@ claude mcp add rotscope -- npx -y rotscope mcp
   "mcpServers": {
     "rotscope": {
       "command": "npx",
-      "args": ["-y", "rotscope", "mcp"]
+      "args": ["-y", "rotscope@0.3.1", "mcp"]
     }
   }
 }

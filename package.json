@@ -4,7 +4,7 @@
   "description": "See context rot before your agent does. Diagnose token waste, duplicate file reads, tool bloat, and cache efficiency across Claude Code, Codex CLI, Gemini CLI, and Antigravity — with CLI, statusline, MCP server, and interactive MCP App dashboard.",
   "type": "module",
   "bin": {
-    "rotscope": "./bin/rotscope.mjs"
+    "rotscope": "bin/rotscope.mjs"
   },
   "files": [
     "bin",
@@ -51,7 +51,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Ulas-Dursun/rotscope.git"
+    "url": "git+https://github.com/Ulas-Dursun/rotscope.git"
   },
   "homepage": "https://github.com/Ulas-Dursun/rotscope#readme",
   "bugs": {

@@ -681,14 +681,14 @@ test('v0.3.1 zero-dependency packaging, plugin manifests, MCP App UI asset, and 
   assert.equal(agyPlugin.version, '0.3.1');
   assert.deepEqual(agyMcp.mcpServers.rotscope, {
     command: 'npx',
-    args: ['-y', 'rotscope', 'mcp'],
+    args: ['-y', 'rotscope@0.3.1', 'mcp'],
   });
 
   assert.equal(claudePlugin.name, 'rotscope');
   assert.equal(claudePlugin.version, '0.3.1');
   assert.deepEqual(claudeMcp.mcpServers.rotscope, {
     command: 'npx',
-    args: ['-y', 'rotscope', 'mcp'],
+    args: ['-y', 'rotscope@0.3.1', 'mcp'],
   });
 
   assert.match(skillMd, /^---\r?\nname:\s*rotscope\r?\ndescription:/);

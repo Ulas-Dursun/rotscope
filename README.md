@@ -56,7 +56,7 @@ Add `statusLine` to `~/.claude/settings.json` (when Claude Code pipes session JS
 {
   "statusLine": {
     "type": "command",
-    "command": "npx -y rotscope statusline"
+    "command": "npx -y rotscope@0.3.1 statusline"
   }
 }
 ```
@@ -70,7 +70,7 @@ Let your coding agent audit its own context health and generate lossless `/compa
 **Claude Code (1-liner):**
 
 ```bash
-claude mcp add rotscope -- npx -y rotscope mcp
+claude mcp add rotscope -- npx -y rotscope@0.3.1 mcp
 ```
 
 **Cursor / Windsurf / Antigravity (`mcp_config.json` / `mcp.json`):**
@@ -80,7 +80,7 @@ claude mcp add rotscope -- npx -y rotscope mcp
   "mcpServers": {
     "rotscope": {
       "command": "npx",
-      "args": ["-y", "rotscope", "mcp"]
+      "args": ["-y", "rotscope@0.3.1", "mcp"]
     }
   }
 }
